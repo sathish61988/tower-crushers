@@ -184,14 +184,30 @@
   }
 
   // =========================================================================
-  // 2. PROCEDURAL WEB AUDIO API SOUND EFFECTS
+  // 2. PROCEDURAL WEB AUDIO API SOUND EFFECTS & BACKGROUND MUSIC (BGM)
   // =========================================================================
   let audioCtx = null;
+  let bgmGain = null;
+  let bgmTimer = null;
+  let bgmStep = 0;
   let isMuted = localStorage.getItem("tc_muted") === "1";
+
+  let lastHapticTime = 0;
+  function triggerLightHaptic() {
+    const now = performance.now();
+    if (now - lastHapticTime < 320) return;
+    lastHapticTime = now;
+    try {
+      tg?.HapticFeedback?.impactOccurred?.("light");
+    } catch (_) {}
+  }
 
   const muteBtn = document.getElementById("mute-btn");
   function updateMuteUI() {
     if (muteBtn) muteBtn.textContent = isMuted ? "🔇" : "🔊";
+    if (bgmGain && audioCtx) {
+      bgmGain.gain.setTargetAtTime(isMuted ? 0 : 0.14, audioCtx.currentTime, 0.04);
+    }
   }
   updateMuteUI();
 
@@ -200,18 +216,108 @@
       isMuted = !isMuted;
       localStorage.setItem("tc_muted", isMuted ? "1" : "0");
       updateMuteUI();
+      if (!isMuted) ensureAudio();
     });
   }
 
+  document.addEventListener("visibilitychange", () => {
+    if (!audioCtx) return;
+    if (document.hidden) {
+      audioCtx.suspend().catch(() => {});
+    } else if (!isMuted) {
+      audioCtx.resume().catch(() => {});
+    }
+  });
+
+  function startBGM() {
+    if (bgmTimer || !audioCtx || !bgmGain) return;
+    const bassNotes = [73.42, 73.42, 58.27, 58.27, 65.41, 65.41, 55.0, 65.41]; // D2, Bb1, C2, A1
+    const leadNotes = [293.66, 0, 349.23, 440.0, 392.0, 0, 329.63, 261.63]; // D4, F4, A4, G4, E4, C4
+
+    bgmTimer = setInterval(() => {
+      if (!audioCtx || !bgmGain || isMuted || document.hidden || audioCtx.state !== "running") return;
+      const now = audioCtx.currentTime;
+      const step = bgmStep % 16;
+      bgmStep++;
+
+      // Heroic war kick on main beats
+      if (step % 4 === 0 || step === 14) {
+        const kOsc = audioCtx.createOscillator();
+        const kGain = audioCtx.createGain();
+        kOsc.type = "sine";
+        kOsc.frequency.setValueAtTime(115, now);
+        kOsc.frequency.exponentialRampToValueAtTime(38, now + 0.12);
+        kGain.gain.setValueAtTime(0.42, now);
+        kGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        kOsc.connect(kGain).connect(bgmGain);
+        kOsc.start(now);
+        kOsc.stop(now + 0.15);
+      }
+
+      // Crisp hi-hat tick on off-beats
+      if (step % 2 === 1) {
+        const hOsc = audioCtx.createOscillator();
+        const hGain = audioCtx.createGain();
+        hOsc.type = "triangle";
+        hOsc.frequency.setValueAtTime(5200, now);
+        hGain.gain.setValueAtTime(0.04, now);
+        hGain.gain.exponentialRampToValueAtTime(0.001, now + 0.03);
+        hOsc.connect(hGain).connect(bgmGain);
+        hOsc.start(now);
+        hOsc.stop(now + 0.035);
+      }
+
+      // Deep bass pulse
+      if (step % 2 === 0) {
+        const bFreq = bassNotes[Math.floor(step / 2) % bassNotes.length];
+        const bOsc = audioCtx.createOscillator();
+        const bGain = audioCtx.createGain();
+        bOsc.type = "sawtooth";
+        const bFilter = audioCtx.createBiquadFilter();
+        bFilter.type = "lowpass";
+        bFilter.frequency.setValueAtTime(260, now);
+        bOsc.frequency.setValueAtTime(bFreq, now);
+        bGain.gain.setValueAtTime(0.18, now);
+        bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+        bOsc.connect(bFilter).connect(bGain).connect(bgmGain);
+        bOsc.start(now);
+        bOsc.stop(now + 0.25);
+      }
+
+      // Atmospheric synth melody
+      if (step % 2 === 0) {
+        const lFreq = leadNotes[Math.floor(step / 2) % leadNotes.length];
+        if (lFreq > 0) {
+          const lOsc = audioCtx.createOscillator();
+          const lGain = audioCtx.createGain();
+          lOsc.type = "triangle";
+          lOsc.frequency.setValueAtTime(lFreq, now);
+          lGain.gain.setValueAtTime(0.001, now);
+          lGain.gain.linearRampToValueAtTime(0.11, now + 0.03);
+          lGain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+          lOsc.connect(lGain).connect(bgmGain);
+          lOsc.start(now);
+          lOsc.stop(now + 0.32);
+        }
+      }
+    }, 185);
+  }
+
   function ensureAudio() {
-    if (isMuted) return null;
     if (!audioCtx) {
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) audioCtx = new AC();
+      if (AC) {
+        audioCtx = new AC();
+        bgmGain = audioCtx.createGain();
+        bgmGain.gain.value = isMuted ? 0 : 0.14;
+        bgmGain.connect(audioCtx.destination);
+      }
     }
     if (audioCtx && audioCtx.state === "suspended") {
       audioCtx.resume().catch(() => {});
     }
+    if (audioCtx && !bgmTimer) startBGM();
+    if (isMuted) return null;
     return audioCtx;
   }
 
@@ -968,7 +1074,8 @@
     }
     playerReloadTimer = PLAYER_RELOAD_TIME;
     playerRecoil = 11;
-    screenShake = Math.min(10, screenShake + 4);
+    screenShake = Math.min(3.5, screenShake + 1.1);
+    triggerLightHaptic();
     updateHUD();
     playCannonLaunch();
 
@@ -1530,7 +1637,8 @@
     const actualDmg = Math.max(1, Math.round(dmg));
     target.hp -= actualDmg;
     target.hitFlash = 0.14;
-    screenShake = Math.min(12, screenShake + (isDefender ? 3 : 1.8));
+    screenShake = Math.min(3.2, screenShake + (isDefender ? 0.9 : 0.45));
+    if (target.hp <= 0) triggerLightHaptic();
     playStoneExplosion(target.hp <= 0);
 
     floatingTexts.push({
@@ -1683,7 +1791,8 @@
           spawnDebris(boomX, boomY, "#ff7b00", 12, 160);
           spawnDebris(boomX, boomY, "#fde047", 6, 120);
           playStoneExplosion(true);
-          screenShake = Math.min(14, screenShake + 5);
+          screenShake = Math.min(3.5, screenShake + 1.4);
+          triggerLightHaptic();
           for (let bIdx = enemyBlocks.length - 1; bIdx >= 0; bIdx--) {
             const b = enemyBlocks[bIdx];
             const bx = b.x + b.w * 0.5;
@@ -1758,7 +1867,7 @@
 
     if (playerRecoil > 0) playerRecoil = Math.max(0, playerRecoil - dt * 36);
     if (enemyRecoil > 0) enemyRecoil = Math.max(0, enemyRecoil - dt * 36);
-    if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 28);
+    if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 18);
     if (lightningFlash > 0) lightningFlash = Math.max(0, lightningFlash - dt * 3.5);
 
     if (theme.weather === "storm" && Math.random() < 0.008) {
@@ -2062,6 +2171,32 @@
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, W, H);
 
+    // Subtle Volumetric Sky Rays & Celestial Glow
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    const sunX = W * 0.52;
+    const sunY = 128;
+    const sunGlow = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, 175);
+    sunGlow.addColorStop(0, "rgba(255, 240, 210, 0.28)");
+    sunGlow.addColorStop(0.45, "rgba(255, 200, 160, 0.09)");
+    sunGlow.addColorStop(1, "rgba(255, 200, 160, 0)");
+    ctx.fillStyle = sunGlow;
+    ctx.fillRect(0, 0, W, 380);
+
+    for (let r = 0; r < 4; r++) {
+      const rayGrad = ctx.createLinearGradient(sunX, sunY, sunX + (r - 1.5) * 140, 440);
+      rayGrad.addColorStop(0, "rgba(255, 245, 220, 0.08)");
+      rayGrad.addColorStop(1, "rgba(255, 245, 220, 0)");
+      ctx.fillStyle = rayGrad;
+      ctx.beginPath();
+      ctx.moveTo(sunX - 10, sunY);
+      ctx.lineTo(sunX + (r - 1.5) * 140 - 38, 440);
+      ctx.lineTo(sunX + (r - 1.5) * 140 + 38, 440);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
     // Solar Eclipse Corona in Stages 21-25
     if (theme.weather === "eclipse") {
       ctx.save();
@@ -2071,7 +2206,7 @@
       ctx.strokeStyle = "#fde68a";
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.arc(W * 0.5, 130, 34, 0, Math.PI * 2);
+      ctx.arc(sunX, sunY, 34, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.restore();
@@ -2080,7 +2215,7 @@
     // Weather particles (Stars / Embers / Snow)
     for (const a of ambientParticles) {
       if (theme.weather === "embers") {
-        ctx.fillStyle = "rgba(255, 160, 40, 0.75)";
+        ctx.fillStyle = "rgba(255, 160, 40, 0.78)";
       } else if (theme.weather === "snow") {
         ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
       } else {
@@ -2097,22 +2232,46 @@
       ctx.fillRect(0, 0, W, H);
     }
 
-    // Distant Mountains
+    // Multi-layer Parallax Mountains with Atmospheric Haze
+    ctx.save();
+    ctx.globalAlpha = 0.55;
     ctx.fillStyle = theme.mountain;
     ctx.beginPath();
-    ctx.moveTo(0, 420);
-    ctx.lineTo(55, 320);
-    ctx.lineTo(130, 385);
-    ctx.lineTo(210, 290);
-    ctx.lineTo(295, 375);
-    ctx.lineTo(365, 315);
-    ctx.lineTo(W, 395);
+    ctx.moveTo(0, 405);
+    ctx.lineTo(75, 280);
+    ctx.lineTo(155, 360);
+    ctx.lineTo(240, 265);
+    ctx.lineTo(320, 355);
+    ctx.lineTo(W, 295);
+    ctx.lineTo(W, H);
+    ctx.lineTo(0, H);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    ctx.fillStyle = theme.mountain;
+    ctx.beginPath();
+    ctx.moveTo(0, 435);
+    ctx.lineTo(55, 330);
+    ctx.lineTo(130, 395);
+    ctx.lineTo(210, 305);
+    ctx.lineTo(295, 385);
+    ctx.lineTo(365, 325);
+    ctx.lineTo(W, 405);
     ctx.lineTo(W, H);
     ctx.lineTo(0, H);
     ctx.closePath();
     ctx.fill();
 
-    // Glowing River / Lava / Ice Canyon Floor
+    // Atmospheric Horizon Haze
+    const hazeGrad = ctx.createLinearGradient(0, 370, 0, 560);
+    hazeGrad.addColorStop(0, "rgba(255,255,255,0)");
+    hazeGrad.addColorStop(0.5, "rgba(220, 200, 255, 0.12)");
+    hazeGrad.addColorStop(1, "rgba(220, 200, 255, 0)");
+    ctx.fillStyle = hazeGrad;
+    ctx.fillRect(0, 370, W, 190);
+
+    // Animated Reflective Water / Lava Canyon Floor
     const riverGrad = ctx.createLinearGradient(0, 650, 0, H);
     riverGrad.addColorStop(0, theme.river[0]);
     riverGrad.addColorStop(0.35, theme.river[1]);
@@ -2120,7 +2279,16 @@
     ctx.fillStyle = riverGrad;
     ctx.fillRect(0, 656, W, H - 656);
 
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
+    // Shimmering reflection bands on water/lava
+    ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+    for (let r = 0; r < 4; r++) {
+      const ry = 674 + r * 18;
+      const rx = 148 + Math.sin(elapsed * 2.1 + r * 1.5) * 16;
+      const rw = 110 - r * 14;
+      ctx.fillRect(rx, ry, rw, 2.5);
+    }
+
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
     ctx.lineWidth = 2;
     ctx.beginPath();
     for (let x = 0; x <= W; x += 10) {
@@ -2130,8 +2298,11 @@
     }
     ctx.stroke();
 
-    // Left Mountain & Fort Deck
-    ctx.fillStyle = theme.cliff;
+    // Left Mountain & 3D Beveled Fort Deck
+    const leftCliffGrad = ctx.createLinearGradient(0, 250, 145, 760);
+    leftCliffGrad.addColorStop(0, theme.cliff);
+    leftCliffGrad.addColorStop(1, "#07030d");
+    ctx.fillStyle = leftCliffGrad;
     ctx.beginPath();
     ctx.moveTo(0, 248);
     ctx.lineTo(34, 286);
@@ -2145,6 +2316,8 @@
 
     ctx.fillStyle = theme.deck;
     ctx.fillRect(8, DECK_Y, 126, 16);
+    ctx.fillStyle = "rgba(255,255,255,0.16)";
+    ctx.fillRect(8, DECK_Y, 126, 4);
     ctx.strokeStyle = theme.deckRim;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
@@ -2155,8 +2328,11 @@
     drawPineTree(18, 260, 40, "#090412");
     drawPineTree(36, 286, 32, "#090412");
 
-    // Right Mountain & Fort Deck
-    ctx.fillStyle = theme.cliff;
+    // Right Mountain & 3D Beveled Fort Deck
+    const rightCliffGrad = ctx.createLinearGradient(280, 250, W, 760);
+    rightCliffGrad.addColorStop(0, theme.cliff);
+    rightCliffGrad.addColorStop(1, "#07030d");
+    ctx.fillStyle = rightCliffGrad;
     ctx.beginPath();
     ctx.moveTo(W, 248);
     ctx.lineTo(386, 286);
@@ -2170,6 +2346,8 @@
 
     ctx.fillStyle = theme.deck;
     ctx.fillRect(286, DECK_Y, 126, 16);
+    ctx.fillStyle = "rgba(255,255,255,0.16)";
+    ctx.fillRect(286, DECK_Y, 126, 4);
     ctx.strokeStyle = theme.deckRim;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
@@ -2180,19 +2358,21 @@
     drawPineTree(402, 260, 40, "#090412");
     drawPineTree(384, 286, 32, "#090412");
 
-    // Stone-and-Timber Battle Bridge spanning between Left & Right Cliffs
+    // 3D Stone-and-Timber Battle Bridge
+    ctx.fillStyle = "rgba(0,0,0,0.35)";
+    ctx.fillRect(132, DECK_Y + 18, 156, 6);
     ctx.fillStyle = theme.bridgeStone;
     ctx.fillRect(132, DECK_Y + 6, 156, 14);
     ctx.fillStyle = theme.bridgeWood;
     ctx.fillRect(132, DECK_Y, 156, 8);
-    // Bridge arch supports
+    ctx.fillStyle = "rgba(255,255,255,0.22)";
+    ctx.fillRect(132, DECK_Y, 156, 2.5);
     ctx.strokeStyle = theme.bridgeStone;
     ctx.lineWidth = 5;
     ctx.beginPath();
     ctx.moveTo(140, DECK_Y + 18);
     ctx.quadraticCurveTo(210, DECK_Y + 48, 280, DECK_Y + 18);
     ctx.stroke();
-    // Timber plank dividers
     ctx.fillStyle = "rgba(0,0,0,0.35)";
     for (let bx = 142; bx < 282; bx += 14) {
       ctx.fillRect(bx, DECK_Y, 2, 8);
@@ -2210,28 +2390,54 @@
       ctx.scale(pulse, pulse);
 
       if (cooling) {
-        ctx.globalAlpha = 0.36;
+        ctx.globalAlpha = 0.38;
         ctx.shadowBlur = 0;
       } else {
         ctx.shadowColor = g.glow;
-        ctx.shadowBlur = 15 + g.flash * 14;
+        ctx.shadowBlur = 18 + g.flash * 14;
       }
 
-      ctx.fillStyle = g.color + "38";
-      ctx.strokeStyle = g.color;
-      ctx.lineWidth = 2.8;
+      // 3D Beveled Metallic Outer Frame
+      ctx.fillStyle = "#1e293b";
       ctx.beginPath();
-      ctx.roundRect(-g.w * 0.5, -g.h * 0.5, g.w, g.h, 9);
+      ctx.roundRect(-g.w * 0.5 - 3, -g.h * 0.5 - 3, g.w + 6, g.h + 6, 11);
+      ctx.fill();
+
+      // Translucent Holographic Glass Interior
+      const glassGrad = ctx.createLinearGradient(-g.w * 0.5, -g.h * 0.5, g.w * 0.5, g.h * 0.5);
+      glassGrad.addColorStop(0, g.color + "66");
+      glassGrad.addColorStop(0.5, g.glow + "33");
+      glassGrad.addColorStop(1, g.color + "55");
+      ctx.fillStyle = glassGrad;
+      ctx.strokeStyle = g.color;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.roundRect(-g.w * 0.5, -g.h * 0.5, g.w, g.h, 8);
       ctx.fill();
       ctx.stroke();
 
-      ctx.shadowBlur = 0;
-      ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
-      ctx.fillRect(-g.w * 0.36, -g.h * 0.38, g.w * 0.72, 4);
+      // Animated Diagonal Light-Sweep Reflection
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(-g.w * 0.5, -g.h * 0.5, g.w, g.h, 8);
+      ctx.clip();
+      const sweep = ((elapsed * 48 + g.phase * 25) % (g.w + 48)) - g.w * 0.5 - 24;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.24)";
+      ctx.beginPath();
+      ctx.moveTo(sweep, -g.h * 0.5);
+      ctx.lineTo(sweep + 14, -g.h * 0.5);
+      ctx.lineTo(sweep - 4, g.h * 0.5);
+      ctx.lineTo(sweep - 18, g.h * 0.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
 
+      ctx.shadowBlur = 0;
       ctx.font = "900 19px system-ui, -apple-system, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
+      ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
+      ctx.fillText(`x${g.mult}`, 1.5, 3.5);
       ctx.lineWidth = 4;
       ctx.strokeStyle = "#ffffff";
       ctx.strokeText(`x${g.mult}`, 0, 2);
@@ -2252,12 +2458,16 @@
       ctx.restore();
     }
 
-    // Moving iron blocker plate guarding x40
+    // 3D Beveled Moving Iron Blocker Plate
     if (blockerPlate) {
       ctx.save();
-      ctx.fillStyle = "#64748b";
-      ctx.strokeStyle = "#e2e8f0";
-      ctx.lineWidth = 2;
+      const plateGrad = ctx.createLinearGradient(blockerPlate.x, 0, blockerPlate.x + blockerPlate.w, 0);
+      plateGrad.addColorStop(0, "#cbd5e1");
+      plateGrad.addColorStop(0.5, "#64748b");
+      plateGrad.addColorStop(1, "#334155");
+      ctx.fillStyle = plateGrad;
+      ctx.strokeStyle = "#f1f5f9";
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.roundRect(blockerPlate.x, blockerPlate.y, blockerPlate.w, blockerPlate.h, 4);
       ctx.fill();
@@ -2268,7 +2478,17 @@
 
   function drawTank(x, y, angle, recoil, isEnemy) {
     ctx.save();
-    ctx.fillStyle = "#1f1d2b";
+    // Ground drop shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.38)";
+    ctx.beginPath();
+    ctx.ellipse(x, y + 15, 20, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 3D Shaded Treads
+    const treadGrad = ctx.createLinearGradient(x, y + 3, x, y + 16);
+    treadGrad.addColorStop(0, "#334155");
+    treadGrad.addColorStop(1, "#0f172a");
+    ctx.fillStyle = treadGrad;
     ctx.strokeStyle = isEnemy ? "#ef4444" : "#38bdf8";
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -2276,28 +2496,40 @@
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = isEnemy ? "#7f1d1d" : "#334155";
+    // 3D Shaded Armored Turret Dome
+    const domeGrad = ctx.createRadialGradient(x - 4, y - 5, 2, x, y + 2, 13);
+    domeGrad.addColorStop(0, isEnemy ? "#ef4444" : "#64748b");
+    domeGrad.addColorStop(1, isEnemy ? "#450a0a" : "#1e293b");
+    ctx.fillStyle = domeGrad;
     ctx.beginPath();
     ctx.arc(x, y + 2, 11, Math.PI, 0);
     ctx.fill();
 
+    // 3D Cylindrical Metallic Barrel with Specular Shine
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(angle);
     const rx = -recoil;
-    ctx.fillStyle = isEnemy ? "#991b1b" : "#2b2d42";
+    const barrelGrad = ctx.createLinearGradient(0, -6, 0, 6);
+    barrelGrad.addColorStop(0, isEnemy ? "#7f1d1d" : "#1e293b");
+    barrelGrad.addColorStop(0.32, isEnemy ? "#fca5a5" : "#94a3b8");
+    barrelGrad.addColorStop(0.65, isEnemy ? "#991b1b" : "#334155");
+    barrelGrad.addColorStop(1, "#0f172a");
+    ctx.fillStyle = barrelGrad;
     ctx.beginPath();
     ctx.roundRect(rx - 6, -6, 34, 12, 4);
     ctx.fill();
 
     ctx.fillStyle = isEnemy ? "#f97316" : "#ffd166";
     ctx.fillRect(rx + 21, -7, 6, 14);
+    ctx.fillStyle = "rgba(255,255,255,0.45)";
+    ctx.fillRect(rx + 22, -5, 4, 4);
     ctx.restore();
 
     ctx.fillStyle = "#ffd166";
     for (let i = -1; i <= 1; i++) {
       ctx.beginPath();
-      ctx.arc(x + i * 10, y + 9.5, 2.5, 0, Math.PI * 2);
+      ctx.arc(x + i * 10, y + 9.5, 2.6, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -2326,44 +2558,90 @@
   }
 
   function drawBlockList(list) {
+    const depth = 4;
     for (const b of list) {
       ctx.save();
       const flash = b.hitFlash > 0;
       if (b.kind === "turret") {
-        ctx.fillStyle = flash ? "#ffffff" : "#d62828";
-        ctx.strokeStyle = "#780000";
-        ctx.lineWidth = 2;
+        // 3D Faceted Conical Roof (left-lit / right-shaded)
+        const midX = b.x + b.w * 0.5;
+        ctx.fillStyle = flash ? "#ffffff" : "#ef4444";
         ctx.beginPath();
         ctx.moveTo(b.x - 2, b.y + b.h);
-        ctx.lineTo(b.x + b.w * 0.5, b.y);
-        ctx.lineTo(b.x + b.w + 2, b.y + b.h);
+        ctx.lineTo(midX, b.y);
+        ctx.lineTo(midX, b.y + b.h);
         ctx.closePath();
         ctx.fill();
+
+        ctx.fillStyle = flash ? "#ffffff" : "#991b1b";
+        ctx.beginPath();
+        ctx.moveTo(midX, b.y);
+        ctx.lineTo(b.x + b.w + 2, b.y + b.h);
+        ctx.lineTo(midX, b.y + b.h);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = "#450a0a";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(b.x - 2, b.y + b.h);
+        ctx.lineTo(midX, b.y);
+        ctx.lineTo(b.x + b.w + 2, b.y + b.h);
+        ctx.closePath();
         ctx.stroke();
 
         ctx.fillStyle = "#ffd166";
         ctx.beginPath();
-        ctx.arc(b.x + b.w * 0.5, b.y, 3, 0, Math.PI * 2);
+        ctx.arc(midX, b.y, 3.2, 0, Math.PI * 2);
         ctx.fill();
       } else {
         const isGold = b.kind === "gold";
         const isSteel = b.kind === "steel";
-        ctx.fillStyle = flash ? "#ffffff" : isGold ? "#7f6848" : isSteel ? "#475569" : "#5c5766";
-        ctx.strokeStyle = isGold ? "#ffd166" : isSteel ? "#94a3b8" : "#322e3b";
-        ctx.lineWidth = 2;
+        const frontTop = flash ? "#ffffff" : isGold ? "#b08d57" : isSteel ? "#64748b" : "#716b7d";
+        const frontBot = flash ? "#ffffff" : isGold ? "#6b5230" : isSteel ? "#334155" : "#443f4f";
+        const topColor = flash ? "#ffffff" : isGold ? "#fde68a" : isSteel ? "#cbd5e1" : "#9d96ab";
+        const sideColor = flash ? "#ffffff" : isGold ? "#543e21" : isSteel ? "#1e293b" : "#2b2733";
+
+        // Contact shadow under block
+        ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
+        ctx.fillRect(b.x + 2, b.y + b.h, b.w, 2.5);
+
+        // 3D Extruded Top Face
+        ctx.fillStyle = topColor;
         ctx.beginPath();
-        ctx.roundRect(b.x, b.y, b.w, b.h, 3);
+        ctx.moveTo(b.x, b.y);
+        ctx.lineTo(b.x + depth, b.y - depth);
+        ctx.lineTo(b.x + b.w + depth, b.y - depth);
+        ctx.lineTo(b.x + b.w, b.y);
+        ctx.closePath();
+        ctx.fill();
+
+        // 3D Extruded Right Side Face
+        ctx.fillStyle = sideColor;
+        ctx.beginPath();
+        ctx.moveTo(b.x + b.w, b.y);
+        ctx.lineTo(b.x + b.w + depth, b.y - depth);
+        ctx.lineTo(b.x + b.w + depth, b.y + b.h - depth);
+        ctx.lineTo(b.x + b.w, b.y + b.h);
+        ctx.closePath();
+        ctx.fill();
+
+        // Lit Front Face with Beveled Rim
+        const faceGrad = ctx.createLinearGradient(b.x, b.y, b.x, b.y + b.h);
+        faceGrad.addColorStop(0, frontTop);
+        faceGrad.addColorStop(1, frontBot);
+        ctx.fillStyle = faceGrad;
+        ctx.strokeStyle = isGold ? "#ffd166" : isSteel ? "#94a3b8" : "#27232e";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(b.x, b.y, b.w, b.h, 2);
         ctx.fill();
         ctx.stroke();
 
-        if ((isGold || isSteel) && !flash) {
-          ctx.fillStyle = isGold ? "#e9c46a" : "#cbd5e1";
-          ctx.fillRect(b.x + 2, b.y + 2, b.w - 4, 3);
-        }
-
+        // Glowing fracture cracks on damage
         const dmgRatio = 1 - b.hp / b.maxHp;
         if (dmgRatio > 0.25) {
-          ctx.strokeStyle = "#1a1423";
+          ctx.strokeStyle = dmgRatio > 0.6 ? "#fb923c" : "#1a1423";
           ctx.lineWidth = 1.5;
           ctx.beginPath();
           ctx.moveTo(b.x + b.w * 0.3, b.y + 3);
@@ -2380,6 +2658,14 @@
     for (const s of soldiers) {
       ctx.save();
       ctx.translate(s.x, s.y);
+
+      // Ground drop shadow
+      if (!s.parachute) {
+        ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 7, 2.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       // Parachute canopy if dropping from x40
       if (s.parachute) {
@@ -2399,40 +2685,61 @@
 
       const isPlayer = s.side === "player";
       const flash = s.hitFlash > 0;
-      const bodyCol = flash
+      const bodyLight = flash
         ? "#ffffff"
         : isPlayer
-          ? "#0284c7"
+          ? "#38bdf8"
           : s.kind === "knight"
-            ? "#991b1b"
+            ? "#dc2626"
             : s.kind === "bomber"
-              ? "#ea580c"
-              : "#dc2626";
-      const trimCol = isPlayer ? "#7dd3fc" : "#fde047";
+              ? "#fb923c"
+              : "#f87171";
+      const bodyDark = flash
+        ? "#ffffff"
+        : isPlayer
+          ? "#0369a1"
+          : s.kind === "knight"
+            ? "#7f1d1d"
+            : s.kind === "bomber"
+              ? "#9a3412"
+              : "#991b1b";
+      const trimCol = isPlayer ? "#bae6fd" : "#fde047";
 
-      // Body
-      ctx.fillStyle = bodyCol;
+      // 3D Shaded Armor Torso
+      const bodyGrad = ctx.createLinearGradient(-5, -13, 5, -1);
+      bodyGrad.addColorStop(0, bodyLight);
+      bodyGrad.addColorStop(1, bodyDark);
+      ctx.fillStyle = bodyGrad;
       ctx.beginPath();
       ctx.roundRect(-5, -13, 10, 12, 3);
       ctx.fill();
 
-      // Helmet
+      // 3D Specular Helmet
+      const helmGrad = ctx.createRadialGradient(-1.5, -17.5, 1, 0, -16, 5);
+      helmGrad.addColorStop(0, "#ffffff");
+      helmGrad.addColorStop(0.45, bodyLight);
+      helmGrad.addColorStop(1, bodyDark);
+      ctx.fillStyle = helmGrad;
       ctx.beginPath();
-      ctx.arc(0, -16, 4.5, 0, Math.PI * 2);
+      ctx.arc(0, -16, 4.6, 0, Math.PI * 2);
       ctx.fill();
 
-      // Weapon / Bomb
+      // Weapon / Glowing Bomb
       ctx.fillStyle = trimCol;
       const dir = isPlayer ? 1 : -1;
       ctx.fillRect(dir * 4, -12, dir * 6, 2.5);
 
       if (isPlayer && s.hasSiegeBomb) {
+        ctx.save();
+        ctx.shadowColor = "#fb923c";
+        ctx.shadowBlur = 6;
         ctx.fillStyle = s.kind === "heavy_bomber" ? "#f97316" : "#1e293b";
         ctx.beginPath();
-        ctx.arc(-4, -10, s.kind === "heavy_bomber" ? 4.2 : 3.2, 0, Math.PI * 2);
+        ctx.arc(-4, -10, s.kind === "heavy_bomber" ? 4.4 : 3.3, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = "#fde047";
         ctx.fillRect(-5, -14.5, 2, 2);
+        ctx.restore();
       }
 
       // Mini HP bar above soldier
@@ -2454,10 +2761,14 @@
       ctx.translate(d.x, d.y + bob);
 
       const flash = d.hitFlash > 0;
-      const bodyColor = flash ? "#ffffff" : d.type === "knight" ? "#64748b" : "#7c3aed";
+      const bodyLight = flash ? "#ffffff" : d.type === "knight" ? "#94a3b8" : "#a78bfa";
+      const bodyDark = flash ? "#ffffff" : d.type === "knight" ? "#334155" : "#4c1d95";
       const accentColor = d.type === "knight" ? "#ffd166" : "#38bdf8";
 
-      ctx.fillStyle = bodyColor;
+      const torsoGrad = ctx.createLinearGradient(-7, -3, 7, 11);
+      torsoGrad.addColorStop(0, bodyLight);
+      torsoGrad.addColorStop(1, bodyDark);
+      ctx.fillStyle = torsoGrad;
       ctx.strokeStyle = "#1e1b2e";
       ctx.lineWidth = 1.6;
       ctx.beginPath();
@@ -2465,6 +2776,11 @@
       ctx.fill();
       ctx.stroke();
 
+      const helmGrad = ctx.createRadialGradient(-2, -10, 1, 0, -8, 6);
+      helmGrad.addColorStop(0, "#ffffff");
+      helmGrad.addColorStop(0.5, bodyLight);
+      helmGrad.addColorStop(1, bodyDark);
+      ctx.fillStyle = helmGrad;
       ctx.beginPath();
       ctx.arc(0, -8, 6, 0, Math.PI * 2);
       ctx.fill();
@@ -2483,16 +2799,33 @@
       ctx.translate(r.x, r.y);
       ctx.rotate(angle);
 
-      const flameLen = 8 + Math.random() * 5;
-      ctx.fillStyle = r.owner === "player" ? "#ff9f1c" : "#f43f5e";
+      // Additive volumetric thruster flare
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      const flameLen = 9 + Math.random() * 6;
+      const glowGrad = ctx.createRadialGradient(-9, 0, 1, -9, 0, 11);
+      glowGrad.addColorStop(0, "rgba(255, 240, 180, 0.9)");
+      glowGrad.addColorStop(1, r.owner === "player" ? "rgba(255, 130, 0, 0)" : "rgba(244, 63, 94, 0)");
+      ctx.fillStyle = glowGrad;
       ctx.beginPath();
-      ctx.moveTo(-7, -3);
-      ctx.lineTo(-7 - flameLen, 0);
-      ctx.lineTo(-7, 3);
-      ctx.closePath();
+      ctx.arc(-9, 0, 11, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = r.owner === "player" ? "#e63946" : "#7c3aed";
+      ctx.fillStyle = r.owner === "player" ? "#ff9f1c" : "#f43f5e";
+      ctx.beginPath();
+      ctx.moveTo(-7, -3.2);
+      ctx.lineTo(-7 - flameLen, 0);
+      ctx.lineTo(-7, 3.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // 3D Shaded Metallic Fuselage
+      const bodyGrad = ctx.createLinearGradient(0, -4, 0, 4);
+      bodyGrad.addColorStop(0, r.owner === "player" ? "#ff758f" : "#c084fc");
+      bodyGrad.addColorStop(0.45, r.owner === "player" ? "#e63946" : "#7c3aed");
+      bodyGrad.addColorStop(1, r.owner === "player" ? "#7f1d1d" : "#3b0764");
+      ctx.fillStyle = bodyGrad;
       ctx.beginPath();
       ctx.roundRect(-7, -4, 14, 8, 3);
       ctx.fill();
@@ -2501,10 +2834,18 @@
       ctx.fillRect(-2, -4, 3, 8);
       ctx.fillRect(3, -4, 3, 8);
 
-      ctx.fillStyle = r.owner === "player" ? "#d62828" : "#be123c";
+      // Metallic Nose Cone
+      ctx.fillStyle = r.owner === "player" ? "#fca5a5" : "#e879f9";
       ctx.beginPath();
       ctx.moveTo(7, -4);
-      ctx.lineTo(13, 0);
+      ctx.lineTo(13.5, 0);
+      ctx.lineTo(7, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = r.owner === "player" ? "#991b1b" : "#831843";
+      ctx.beginPath();
+      ctx.moveTo(7, 0);
+      ctx.lineTo(13.5, 0);
       ctx.lineTo(7, 4);
       ctx.closePath();
       ctx.fill();
@@ -2516,11 +2857,15 @@
   function drawParticlesAndTexts() {
     for (const p of particles) {
       const alpha = Math.max(0, p.life / p.maxLife);
-      ctx.globalAlpha = alpha;
+      ctx.save();
+      const isSpark = p.color === "#ff7b00" || p.color === "#fde047" || p.color === "#ffbe0b";
+      if (isSpark) ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = alpha * (isSpark ? 0.9 : 0.72);
       ctx.fillStyle = p.color;
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
     }
     ctx.globalAlpha = 1;
 
