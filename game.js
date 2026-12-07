@@ -15,7 +15,9 @@
   const LOBBY_URL = "https://tapzone-arcade-lobby.vercel.app";
   const FIREBASE_DB_URL = "https://tapzone-arcade-default-rtdb.asia-southeast1.firebasedatabase.app";
   const urlParams = new URLSearchParams(window.location.search);
-  const ADSGRAM_BLOCK_ID = urlParams.get("blockId") || "63871";
+  const DEFAULT_ADSGRAM_BLOCK_ID = "63871";
+  const rawBlockId = (urlParams.get("blockId") || "").trim();
+  const ADSGRAM_BLOCK_ID = /^\d+$/.test(rawBlockId) ? rawBlockId : DEFAULT_ADSGRAM_BLOCK_ID;
 
   let adController = null;
   try {
@@ -178,8 +180,9 @@
       .then(() => {
         onReward();
       })
-      .catch(() => {
-        showToast("Ad could not be loaded. Please try again.");
+      .catch((err) => {
+        console.warn("AdsGram error:", err);
+        showToast(err?.description || "Ad unavailable right now. Open via Telegram bot.");
       });
   }
 
