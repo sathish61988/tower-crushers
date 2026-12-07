@@ -50,28 +50,34 @@
       top: 0;
       left: 0;
       right: 0;
-      padding: max(10px, env(safe-area-inset-top)) 12px 8px;
+      padding: max(8px, env(safe-area-inset-top)) 10px 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .hud-top-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      pointer-events: none;
-      z-index: 10;
+      gap: 6px;
     }
 
     .hud-btn {
       pointer-events: auto;
       border: 1.5px solid rgba(255, 255, 255, 0.28);
-      background: rgba(24, 10, 48, 0.72);
+      background: rgba(24, 10, 48, 0.76);
       color: #ffffff;
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 700;
-      padding: 7px 11px;
+      padding: 6px 10px;
       border-radius: 999px;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
-      gap: 5px;
+      gap: 4px;
       line-height: 1;
       transition: transform 0.1s ease, background 0.15s ease;
     }
@@ -80,98 +86,193 @@
       transform: scale(0.95);
     }
 
-    .hud-center {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 3px;
-    }
-
     .stage-pill {
-      background: rgba(24, 10, 48, 0.78);
+      background: rgba(24, 10, 48, 0.8);
       border: 1.5px solid rgba(255, 214, 102, 0.45);
       color: #ffd666;
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 800;
-      letter-spacing: 0.6px;
-      padding: 5px 12px;
+      letter-spacing: 0.5px;
+      padding: 5px 10px;
       border-radius: 999px;
       text-transform: uppercase;
-    }
-
-    .volley-pill {
-      font-size: 11px;
-      font-weight: 700;
-      color: #f4d9ff;
-      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
     }
 
     .hud-right {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
     }
 
     .coin-pill {
-      background: rgba(24, 10, 48, 0.78);
+      background: rgba(24, 10, 48, 0.8);
       border: 1.5px solid rgba(255, 200, 60, 0.5);
       color: #ffd166;
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 800;
-      padding: 6px 10px;
+      padding: 5px 9px;
       border-radius: 999px;
       display: inline-flex;
       align-items: center;
       gap: 4px;
     }
 
-    /* Aim Hint */
-    #aim-hint {
+    /* Fort HP Bars Row */
+    .fort-bars-row {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .fort-stat {
+      background: rgba(18, 6, 36, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 10px;
+      padding: 4px 7px;
+    }
+
+    .fort-stat-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.3px;
+      margin-bottom: 3px;
+    }
+
+    .fort-stat.left .fort-label { color: #7dd3fc; }
+    .fort-stat.right .fort-label { color: #fca5a5; }
+    .fort-blocks-count { color: #e9d8fd; font-weight: 700; }
+
+    .hp-track {
+      width: 100%;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .hp-fill {
+      height: 100%;
+      width: 100%;
+      border-radius: 999px;
+      transition: width 0.2s ease;
+    }
+
+    .fort-stat.left .hp-fill {
+      background: linear-gradient(90deg, #0ea5e9, #38bdf8);
+    }
+
+    .fort-stat.right .hp-fill {
+      background: linear-gradient(90deg, #ef4444, #f97316);
+    }
+
+    .turn-pill {
+      background: rgba(24, 10, 48, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      color: #ffffff;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 4px 8px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      white-space: nowrap;
+    }
+
+    .turn-pill.enemy {
+      border-color: rgba(248, 113, 113, 0.7);
+      color: #fca5a5;
+    }
+
+    .turn-pill.player {
+      border-color: rgba(74, 222, 128, 0.7);
+      color: #86efac;
+    }
+
+    /* Bottom Controls: Tank Movement + Hint */
+    #bottom-bar {
       position: absolute;
-      bottom: max(18px, env(safe-area-inset-bottom));
-      left: 50%;
-      transform: translateX(-50%);
-      background: rgba(20, 8, 42, 0.72);
+      bottom: max(12px, env(safe-area-inset-bottom));
+      left: 12px;
+      right: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 9;
+    }
+
+    .tank-move-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      pointer-events: auto;
+    }
+
+    .move-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      border: 1.5px solid rgba(255, 214, 102, 0.45);
+      background: rgba(24, 10, 48, 0.82);
+      color: #ffd166;
+      font-size: 18px;
+      font-weight: 900;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.1s ease, background 0.15s ease;
+    }
+
+    .move-btn:active {
+      transform: scale(0.92);
+      background: rgba(90, 24, 154, 0.85);
+    }
+
+    #aim-hint {
+      background: rgba(20, 8, 42, 0.76);
       border: 1px solid rgba(255, 255, 255, 0.22);
       color: #f3e5ff;
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 600;
-      padding: 6px 14px;
+      padding: 6px 12px;
       border-radius: 999px;
-      pointer-events: none;
-      opacity: 0.92;
-      transition: opacity 0.25s ease;
-      z-index: 8;
       white-space: nowrap;
+      transition: opacity 0.25s ease;
     }
 
     #aim-hint.hidden {
       opacity: 0;
     }
 
-    /* Post-Level / Out-of-Volleys Modal */
-    #overlay-modal {
+    /* Modals */
+    .modal-backdrop {
       position: absolute;
       inset: 0;
-      background: rgba(12, 4, 26, 0.78);
+      background: rgba(12, 4, 26, 0.82);
       display: none;
       align-items: center;
       justify-content: center;
-      padding: 20px;
+      padding: 18px;
       z-index: 20;
     }
 
-    #overlay-modal.visible {
+    .modal-backdrop.visible {
       display: flex;
     }
 
     .modal-card {
       width: 100%;
-      max-width: 330px;
+      max-width: 345px;
       background: linear-gradient(180deg, #2d1254 0%, #190934 100%);
       border: 2px solid rgba(255, 214, 102, 0.55);
       border-radius: 22px;
-      padding: 22px 20px;
+      padding: 20px 18px;
       text-align: center;
       box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
     }
@@ -191,14 +292,14 @@
 
     .modal-title {
       margin: 0 0 6px;
-      font-size: 24px;
+      font-size: 22px;
       font-weight: 900;
       color: #ffffff;
     }
 
     .modal-sub {
-      margin: 0 0 16px;
-      font-size: 14px;
+      margin: 0 0 14px;
+      font-size: 13px;
       color: #d8c2f0;
       line-height: 1.4;
     }
@@ -211,25 +312,25 @@
       background: rgba(255, 209, 102, 0.14);
       border: 1.5px solid rgba(255, 209, 102, 0.45);
       color: #ffd166;
-      font-size: 18px;
+      font-size: 17px;
       font-weight: 900;
-      padding: 8px 18px;
+      padding: 7px 16px;
       border-radius: 14px;
-      margin-bottom: 18px;
+      margin-bottom: 14px;
     }
 
     .modal-actions {
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 9px;
     }
 
     .btn-primary, .btn-ad, .btn-secondary {
       width: 100%;
       border: none;
-      border-radius: 14px;
-      padding: 13px 16px;
-      font-size: 15px;
+      border-radius: 13px;
+      padding: 12px 14px;
+      font-size: 14px;
       font-weight: 800;
       cursor: pointer;
       transition: transform 0.1s ease, opacity 0.15s ease;
@@ -262,10 +363,61 @@
       border: 1px solid rgba(255, 255, 255, 0.2);
     }
 
+    /* Upgrade Shop Rows */
+    .upgrade-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 14px;
+      text-align: left;
+    }
+
+    .upgrade-row {
+      background: rgba(18, 6, 36, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 14px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .upgrade-info h4 {
+      margin: 0 0 2px;
+      font-size: 14px;
+      font-weight: 800;
+      color: #ffffff;
+    }
+
+    .upgrade-info p {
+      margin: 0;
+      font-size: 11px;
+      color: #c9b2e6;
+      line-height: 1.3;
+    }
+
+    .upgrade-buy-btn {
+      flex-shrink: 0;
+      border: none;
+      border-radius: 10px;
+      padding: 8px 11px;
+      font-size: 12px;
+      font-weight: 800;
+      background: #ffd166;
+      color: #1f0a38;
+      cursor: pointer;
+    }
+
+    .upgrade-buy-btn:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+
     /* Non-blocking Toast */
     #toast {
       position: absolute;
-      bottom: max(22px, env(safe-area-inset-bottom));
+      bottom: max(68px, env(safe-area-inset-bottom));
       left: 50%;
       transform: translateX(-50%) translateY(16px);
       background: rgba(26, 12, 52, 0.94);
@@ -295,31 +447,89 @@
     <canvas id="game-canvas"></canvas>
 
     <div id="hud">
-      <button id="lobby-btn" class="hud-btn" type="button" aria-label="Back to Lobby">← Lobby</button>
-
-      <div class="hud-center">
+      <div class="hud-top-row">
+        <button id="lobby-btn" class="hud-btn" type="button" aria-label="Back to Lobby">← Lobby</button>
         <div id="stage-label" class="stage-pill">Stage 1 / 25</div>
-        <div id="volley-label" class="volley-pill">Rockets: 4</div>
+        <div class="hud-right">
+          <div id="coin-label" class="coin-pill">🪙 <span id="coin-value">0</span></div>
+          <button id="shop-btn" class="hud-btn" type="button" aria-label="Upgrades">🛠️</button>
+          <button id="mute-btn" class="hud-btn" type="button" aria-label="Toggle Sound">🔊</button>
+        </div>
       </div>
 
-      <div class="hud-right">
-        <div id="coin-label" class="coin-pill">🪙 <span id="coin-value">0</span></div>
-        <button id="mute-btn" class="hud-btn" type="button" aria-label="Toggle Sound">🔊</button>
+      <div class="fort-bars-row">
+        <div class="fort-stat left">
+          <div class="fort-stat-head">
+            <span class="fort-label">YOUR FORT</span>
+            <span id="player-blocks-label" class="fort-blocks-count">0 blk</span>
+          </div>
+          <div class="hp-track"><div id="player-hp-fill" class="hp-fill"></div></div>
+        </div>
+
+        <div id="turn-pill" class="turn-pill player">YOUR TURN</div>
+
+        <div class="fort-stat right">
+          <div class="fort-stat-head">
+            <span class="fort-label">ENEMY FORT</span>
+            <span id="enemy-blocks-label" class="fort-blocks-count">0 blk</span>
+          </div>
+          <div class="hp-track"><div id="enemy-hp-fill" class="hp-fill"></div></div>
+        </div>
       </div>
     </div>
 
-    <div id="aim-hint">Drag anywhere to aim &amp; release to fire!</div>
+    <div id="bottom-bar">
+      <div class="tank-move-controls">
+        <button id="move-left-btn" class="move-btn" type="button" aria-label="Move Tank Left">◀</button>
+        <button id="move-right-btn" class="move-btn" type="button" aria-label="Move Tank Right">▶</button>
+      </div>
+      <div id="aim-hint">Move tank &amp; drag to aim!</div>
+    </div>
 
-    <div id="overlay-modal" role="dialog" aria-modal="true">
+    <!-- Post-Level Victory / Defeat Modal -->
+    <div id="overlay-modal" class="modal-backdrop" role="dialog" aria-modal="true">
       <div class="modal-card">
         <div id="modal-badge" class="modal-badge">Victory</div>
-        <h2 id="modal-title" class="modal-title">Fortress Crushed!</h2>
-        <p id="modal-sub" class="modal-sub">Direct hit through the canyon gates.</p>
+        <h2 id="modal-title" class="modal-title">Enemy Fort Crushed!</h2>
+        <p id="modal-sub" class="modal-sub">Your artillery barrage overwhelmed the enemy fort.</p>
         <div id="modal-reward" class="modal-reward">🪙 +65 Coins</div>
         <div class="modal-actions">
           <button id="modal-ad-btn" class="btn-ad" type="button">📺 2x Coins (Watch Ad)</button>
+          <button id="modal-boost-ad-btn" class="btn-ad" type="button">📺 Free Upgrade Boost (Ad)</button>
+          <button id="modal-upgrade-btn" class="btn-secondary" type="button">🛠️ Fort &amp; Tank Upgrades</button>
           <button id="modal-next-btn" class="btn-primary" type="button">Next Stage →</button>
           <button id="modal-retry-btn" class="btn-secondary" type="button">Retry Stage</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Upgrade Shop Modal -->
+    <div id="upgrade-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <div class="modal-badge">Armory</div>
+        <h2 class="modal-title">Fort &amp; Tank Upgrades</h2>
+        <p class="modal-sub">Coins: <strong id="shop-coins-label">0</strong> 🪙</p>
+
+        <div class="upgrade-list">
+          <div class="upgrade-row">
+            <div class="upgrade-info">
+              <h4 id="fort-upg-title">Fort Upgrade (Lv 1/10)</h4>
+              <p id="fort-upg-desc">Adds defensive blocks &amp; +25% fort HP</p>
+            </div>
+            <button id="fort-upg-btn" class="upgrade-buy-btn" type="button">🪙 60</button>
+          </div>
+
+          <div class="upgrade-row">
+            <div class="upgrade-info">
+              <h4 id="tank-upg-title">Tank Upgrade (Lv 1/10)</h4>
+              <p id="tank-upg-desc">+Damage, +1 volley rocket, longer aim arc</p>
+            </div>
+            <button id="tank-upg-btn" class="upgrade-buy-btn" type="button">🪙 60</button>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button id="close-upgrade-btn" class="btn-primary" type="button">Back to Battle</button>
         </div>
       </div>
     </div>
