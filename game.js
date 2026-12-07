@@ -166,29 +166,81 @@
     }, 2600);
   }
 
-  function showRewardedAd(onReward, onFinally) {
-    if (!tg || !tg.initData) {
-      showToast("Rewarded ads are only available inside Telegram Mini App.");
+  function hydrateTelegramHash() {
+    try {
+      const h = window.__RAW_TG_HASH__ || window.location.hash || sessionStorage.getItem("tz_tg_hash") || "";
+      const p = new URLSearchParams(h.charAt(0) === "#" ? h.slice(1) : h);
+      const raw = sessionStorage.getItem("__telegram__initParams");
+      const s = raw ? JSON.parse(raw) : null;
+      if (!p.get("tgWebAppData") && s && s.tgWebAppData) p.set("tgWebAppData", s.tgWebAppData);
+      if (p.get("tgWebAppData")) {
+        if (!p.get("tgWebAppVersion")) p.set("tgWebAppVersion", (s && s.tgWebAppVersion) || "8.0");
+        if (!p.get("tgWebAppPlatform")) p.set("tgWebAppPlatform", (s && s.tgWebAppPlatform) || "android");
+        if (!p.get("tgWebAppThemeParams")) {
+          const tp = s && s.tgWebAppThemeParams;
+          p.set("tgWebAppThemeParams", typeof tp === "string" ? tp : JSON.stringify(tp || {}));
+        }
+        const nextHash = "#" + p.toString();
+        try { sessionStorage.setItem("tz_tg_hash", nextHash); } catch (_) {}
+        if (nextHash !== window.location.hash) {
+          history.replaceState(null, "", window.location.pathname + window.location.search + nextHash);
+        }
+      }
+    } catch (_) {}
+  }
+
+  function isInsideTelegramEnv() {
+    let tzHash = "";
+    try { tzHash = sessionStorage.getItem("tz_tg_hash") || ""; } catch (_) {}
+    return Boolean(
+      window.TelegramWebviewProxy ||
+      (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.platform && window.Telegram.WebApp.platform !== "unknown") ||
+      (window.location.hash || "").includes("tgWebAppData") ||
+      (window.__RAW_TG_HASH__ || "").includes("tgWebAppData") ||
+      tzHash.includes("tgWebAppData")
+    );
+  }
+
+  function waitForAdsgram(timeoutMs = 3000) {
+    return new Promise((resolve) => {
+      if (window.Adsgram && typeof window.Adsgram.init === "function") return resolve(window.Adsgram);
+      const start = Date.now();
+      const iv = setInterval(() => {
+        if (window.Adsgram && typeof window.Adsgram.init === "function") {
+          clearInterval(iv);
+          resolve(window.Adsgram);
+        } else if (Date.now() - start >= timeoutMs) {
+          clearInterval(iv);
+          resolve(null);
+        }
+      }, 100);
+    });
+  }
+
+  async function showRewardedAd(onReward, onFinally) {
+    hydrateTelegramHash();
+    if (!isInsideTelegramEnv()) {
+      showToast("Open inside Telegram to watch rewarded ads.");
       if (onFinally) onFinally();
       return;
     }
-    if (!adController) {
-      showToast("Ad service is currently unavailable.");
+    const sdk = await waitForAdsgram(3000);
+    if (!sdk) {
+      showToast("Ad SDK still loading. Try again.");
       if (onFinally) onFinally();
       return;
     }
-    adController
-      .show()
-      .then(() => {
-        onReward();
-      })
-      .catch((err) => {
-        console.warn("AdsGram error:", err);
-        showToast(err?.description || "Ad unavailable right now. Open via Telegram bot.");
-      })
-      .finally(() => {
-        if (onFinally) onFinally();
-      });
+    try {
+      const ctrl = adController || sdk.init({ blockId: String(ADSGRAM_BLOCK_ID) });
+      adController = ctrl;
+      await ctrl.show();
+      onReward();
+    } catch (err) {
+      console.error("[AdsGram Error]", ADSGRAM_BLOCK_ID, err);
+      showToast(err?.description || err?.message || "Ad not filled right now, try again.");
+    } finally {
+      if (onFinally) onFinally();
+    }
   }
 
   // =========================================================================
