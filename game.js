@@ -166,13 +166,15 @@
     }, 2600);
   }
 
-  function showRewardedAd(onReward) {
+  function showRewardedAd(onReward, onFinally) {
     if (!tg || !tg.initData) {
       showToast("Rewarded ads are only available inside Telegram Mini App.");
+      if (onFinally) onFinally();
       return;
     }
     if (!adController) {
       showToast("Ad service is currently unavailable.");
+      if (onFinally) onFinally();
       return;
     }
     adController
@@ -183,6 +185,9 @@
       .catch((err) => {
         console.warn("AdsGram error:", err);
         showToast(err?.description || "Ad unavailable right now. Open via Telegram bot.");
+      })
+      .finally(() => {
+        if (onFinally) onFinally();
       });
   }
 
@@ -559,6 +564,11 @@
   let currentStage = parseInt(localStorage.getItem("tc_stage") || "1", 10);
   if (Number.isNaN(currentStage) || currentStage < 1 || currentStage > MAX_STAGES) currentStage = 1;
 
+  let maxUnlockedStage = parseInt(localStorage.getItem("tc_max_stage") || "5", 10);
+  if (Number.isNaN(maxUnlockedStage) || maxUnlockedStage < 5) maxUnlockedStage = 5;
+  maxUnlockedStage = Math.min(MAX_STAGES, Math.max(maxUnlockedStage, currentStage));
+  localStorage.setItem("tc_max_stage", String(maxUnlockedStage));
+
   function getGrenadeSplashDamage() {
     return Math.round(24 + (bombLevel - 1) * 7);
   }
@@ -572,7 +582,15 @@
   }
 
   function getPlayerRocketDamage() {
-    return Math.round(32 + (tankLevel - 1) * 9);
+    return Math.round(30 + (tankLevel - 1) * 8);
+  }
+
+  function getTankMagazineSize() {
+    return Math.min(4, 2 + Math.floor((tankLevel - 1) / 3));
+  }
+
+  function getPlayerShieldMaxHp() {
+    return Math.round(160 + (currentStage - 1) * 28 + (fortLevel - 1) * 55);
   }
 
   function getAimArcSteps() {
@@ -588,8 +606,9 @@
   let tankX = 42;
   let moveDir = 0;
   let aimAngle = -0.52;
+  let ammoInMag = 2;
   let playerReloadTimer = 0;
-  const PLAYER_RELOAD_TIME = 0.95;
+  const MAG_RELOAD_TIME = 2.0;
 
   let enemyAimAngle = -2.55;
   let enemyCannonTimer = 3.5;
@@ -607,7 +626,11 @@
   let lastStageReward = 0;
 
   let gates = [];
-  let blockerPlate = null;
+  let deflectors = [];
+  let enemyShield = null;
+  let playerShield = null;
+  let shieldShockwaves = [];
+  let isAdPaused = false;
   let playerBlocks = [];
   let enemyBlocks = [];
   let defenders = [];
@@ -746,10 +769,13 @@
     floatingTexts = [];
     soldiers = [];
     defenders = [];
+    shieldShockwaves = [];
+    isAdPaused = false;
     volleySpawnCounts.clear();
     nextVolleyId = 1;
+    ammoInMag = getTankMagazineSize();
     playerReloadTimer = 0;
-    enemyCannonTimer = Math.max(3.2, 6.2 - stageNum * 0.11);
+    enemyCannonTimer = Math.max(2.9, 6.2 - stageNum * 0.12);
     enemySpawnTimer = 1.2;
     playerSpawnTimer = 2.4;
     playerRecoil = 0;
@@ -771,21 +797,22 @@
       windAccel = 0;
     }
 
-    // Multiplier gates spaced cleanly without overlap; x40 in reachable upper-arc zone
-    const gateSpeed = 1 + (stageNum - 1) * 0.04;
+    // Multiplier gates spaced cleanly without overlap; all 4 gates in every stage (1-25)
+    const gateSpeed = stageNum <= 3 ? 0.85 + (stageNum - 1) * 0.05 : 1.0 + (stageNum - 1) * 0.045;
+    const upperBoost = stageNum >= 4 ? 1.18 : 1.0;
     gates = [
       {
         id: "g_x10_1",
         x: 158,
-        baseY: 432,
-        y: 432,
+        baseY: 434,
+        y: 434,
         w: 48,
-        h: 54,
+        h: 52,
         mult: 10,
         color: "#38bdf8",
         glow: "#0284c7",
-        amp: 8,
-        speed: 1.4 * gateSpeed,
+        amp: 7,
+        speed: 1.3 * gateSpeed,
         phase: 0.3,
         flash: 0,
         cooldown: 0,
@@ -795,15 +822,15 @@
       {
         id: "g_x10_2",
         x: 222,
-        baseY: 450,
-        y: 450,
+        baseY: 452,
+        y: 452,
         w: 48,
-        h: 54,
+        h: 52,
         mult: 10,
         color: "#38bdf8",
         glow: "#0284c7",
-        amp: 9,
-        speed: 1.65 * gateSpeed,
+        amp: 8,
+        speed: 1.5 * gateSpeed,
         phase: 2.1,
         flash: 0,
         cooldown: 0,
@@ -816,13 +843,31 @@
         baseY: 374,
         y: 374,
         w: 50,
-        h: 52,
+        h: 50,
         mult: 20,
         color: "#ffd166",
         glow: "#ffb703",
-        amp: 8,
-        speed: 1.55 * gateSpeed,
+        amp: 7,
+        speed: 1.45 * gateSpeed * upperBoost,
         phase: 3.7,
+        flash: 0,
+        cooldown: 0,
+        cooldownMax: 2.5,
+        activeVolleyId: null
+      },
+      {
+        id: "g_x40",
+        x: 192,
+        baseY: 300,
+        y: 300,
+        w: 54,
+        h: 48,
+        mult: 40,
+        color: "#4ade80",
+        glow: "#16a34a",
+        amp: 7,
+        speed: 1.3 * gateSpeed * upperBoost,
+        phase: 5.0,
         flash: 0,
         cooldown: 0,
         cooldownMax: 2.5,
@@ -830,50 +875,70 @@
       }
     ];
 
-    // Reachable upper-arc "x40" gate in higher stages (Stages 6+), with slow timing blocker
-    if (stageNum >= 6) {
-      gates.push({
-        id: "g_x40",
-        x: 192,
-        baseY: 302,
-        y: 302,
-        w: 52,
-        h: 48,
-        mult: 40,
-        color: "#4ade80",
-        glow: "#16a34a",
-        amp: 8,
-        speed: 1.45 * gateSpeed,
-        phase: 5.0,
-        flash: 0,
-        cooldown: 0,
-        cooldownMax: 2.5,
-        activeVolleyId: null
-      });
-      blockerPlate = {
-        x: 172,
-        baseY: 304,
-        y: 304,
-        w: 10,
-        h: stageNum >= 16 ? 48 : 38,
-        amp: 34,
-        speed: stageNum >= 16 ? 1.35 : 0.95,
-        phase: 1.1
+    // Stage-based Enemy Energy Shield (Stages 4+)
+    if (stageNum >= 4) {
+      const sHp = Math.round(240 + (stageNum - 4) * 75);
+      enemyShield = {
+        x: 280,
+        y: 382,
+        w: 8,
+        h: 166,
+        hp: sHp,
+        maxHp: sHp,
+        hitFlash: 0
       };
     } else {
-      blockerPlate = null;
+      enemyShield = null;
+    }
+
+    // Stage-based Sliding Steel Deflectors (Stages 9-15: x40 only; Stages 16-25: x20 and x40)
+    deflectors = [];
+    if (stageNum >= 9) {
+      deflectors.push({
+        x: 174,
+        baseY: 300,
+        y: 300,
+        w: 10,
+        h: stageNum >= 16 ? 46 : 40,
+        amp: 34,
+        speed: stageNum >= 16 ? 1.45 : 1.05,
+        phase: 1.1
+      });
+    }
+    if (stageNum >= 16) {
+      deflectors.push({
+        x: 174,
+        baseY: 374,
+        y: 374,
+        w: 10,
+        h: 42,
+        amp: 30,
+        speed: 1.25,
+        phase: 3.4
+      });
     }
 
     buildPlayerFort();
 
-    // Right Enemy Fort
+    const pShMax = getPlayerShieldMaxHp();
+    playerShield = {
+      x: 88,
+      y: 382,
+      w: 8,
+      h: 166,
+      hp: pShMax,
+      maxHp: pShMax,
+      hitFlash: 0
+    };
+
+    // Right Enemy Fort (scaled smoothly so battles last 30-60s)
     enemyBlocks = [];
     const eCols = stageNum <= 4 ? 3 : 4;
     const eBlockW = eCols === 4 ? 26 : 32;
     const eBlockH = 26;
     const eStartX = 290;
     const eTiers = Math.min(6, 3 + Math.floor((stageNum + 1) / 4));
-    const eHpScale = 1 + (stageNum - 1) * 0.19;
+    const eHpScale = 1 + (stageNum - 1) * 0.24;
 
     for (let row = 0; row < eTiers; row++) {
       const y = DECK_Y - (row + 1) * eBlockH;
@@ -949,7 +1014,7 @@
   function updateHUD() {
     const theme = getStageTheme(currentStage);
     const stageEl = document.getElementById("stage-label");
-    if (stageEl) stageEl.textContent = `Stg ${currentStage} • ${theme.name}`;
+    if (stageEl) stageEl.textContent = `Stg ${currentStage} • ${theme.name} ▾`;
 
     const pCurHp = playerBlocks.reduce((s, b) => s + Math.max(0, b.hp), 0);
     const eCurHp =
@@ -960,6 +1025,19 @@
     const eFill = document.getElementById("enemy-hp-fill");
     if (pFill) pFill.style.width = `${Math.max(0, Math.min(100, (pCurHp / playerMaxFortHp) * 100))}%`;
     if (eFill) eFill.style.width = `${Math.max(0, Math.min(100, (eCurHp / enemyMaxFortHp) * 100))}%`;
+
+    const pShieldFill = document.getElementById("player-shield-fill");
+    if (pShieldFill) {
+      const shPct = playerShield && playerShield.hp > 0 ? (playerShield.hp / playerShield.maxHp) * 100 : 0;
+      pShieldFill.style.width = `${Math.max(0, Math.min(100, shPct))}%`;
+    }
+
+    const rechargeBtn = document.getElementById("recharge-shield-btn");
+    if (rechargeBtn) {
+      const showRecharge =
+        (state === "ready" || state === "battle") && (!playerShield || playerShield.hp <= 0);
+      rechargeBtn.classList.toggle("visible", showRecharge);
+    }
 
     const pLbl = document.getElementById("player-blocks-label");
     const eLbl = document.getElementById("enemy-blocks-label");
@@ -974,10 +1052,12 @@
       } else if (state === "defeat") {
         turnEl.textContent = "DEFEAT";
       } else if (playerReloadTimer > 0) {
-        turnEl.textContent = "RELOAD";
+        turnEl.textContent = `RELOAD ${playerReloadTimer.toFixed(1)}s`;
         turnEl.classList.add("reloading");
       } else {
-        turnEl.textContent = "READY!";
+        const mag = getTankMagazineSize();
+        const dots = "●".repeat(ammoInMag) + "○".repeat(Math.max(0, mag - ammoInMag));
+        turnEl.textContent = `AMMO ${dots}`;
       }
     }
 
@@ -1060,7 +1140,7 @@
     try {
       canvas.releasePointerCapture(e.pointerId);
     } catch (_) {}
-    if ((state === "ready" || state === "battle") && playerReloadTimer <= 0) {
+    if ((state === "ready" || state === "battle") && playerReloadTimer <= 0 && ammoInMag > 0) {
       firePlayerVolley();
     }
   }
@@ -1071,11 +1151,15 @@
   });
 
   function firePlayerVolley() {
+    if (ammoInMag <= 0 || playerReloadTimer > 0) return;
     if (!battleStarted) {
       battleStarted = true;
       state = "battle";
     }
-    playerReloadTimer = PLAYER_RELOAD_TIME;
+    ammoInMag -= 1;
+    if (ammoInMag <= 0) {
+      playerReloadTimer = MAG_RELOAD_TIME;
+    }
     playerRecoil = 11;
     screenShake = Math.min(3.5, screenShake + 1.1);
     triggerLightHaptic();
@@ -1272,9 +1356,139 @@
   const shopFreeUpgAdBtn = document.getElementById("shop-free-upg-ad-btn");
   const shopSquadAdBtn = document.getElementById("shop-squad-ad-btn");
 
+  const stageModal = document.getElementById("stage-modal");
+  const stageLabelBtn = document.getElementById("stage-label");
+  const stageGroupsEl = document.getElementById("stage-groups");
+  const unlockStageAdBtn = document.getElementById("unlock-stage-ad-btn");
+  const closeStageBtn = document.getElementById("close-stage-btn");
+
+  const rechargeShieldBtn = document.getElementById("recharge-shield-btn");
+  if (rechargeShieldBtn) {
+    rechargeShieldBtn.addEventListener("click", () => {
+      if ((state !== "ready" && state !== "battle") || (playerShield && playerShield.hp > 0)) return;
+      isAdPaused = true;
+      isDragging = false;
+      showRewardedAd(
+        () => {
+          const pShMax = getPlayerShieldMaxHp();
+          playerShield = {
+            x: 88,
+            y: 382,
+            w: 8,
+            h: 166,
+            hp: pShMax,
+            maxHp: pShMax,
+            hitFlash: 0.18
+          };
+          shieldShockwaves.push({
+            x: 92,
+            y: DECK_Y - 30,
+            r: 12,
+            maxR: 155,
+            life: 0.45,
+            maxLife: 0.45
+          });
+          // Knock back & damage nearby enemy bridge soldiers
+          for (let i = soldiers.length - 1; i >= 0; i--) {
+            const s = soldiers[i];
+            if (s.side === "enemy" && s.x < 235) {
+              s.x = Math.min(280, s.x + 56);
+              s.hp -= 24;
+              s.hitFlash = 0.16;
+              if (s.hp <= 0) {
+                spawnDebris(s.x, s.y - 10, "#22d3ee", 6, 100);
+                soldiers.splice(i, 1);
+              }
+            }
+          }
+          playMultiplierChime(40);
+          updateHUD();
+          showToast("Shield Restored (100%) + Shockwave!");
+        },
+        () => {
+          isAdPaused = false;
+        }
+      );
+    });
+  }
+
   function hideModals() {
     if (overlayModal) overlayModal.classList.remove("visible");
     if (upgradeModal) upgradeModal.classList.remove("visible");
+    if (stageModal) stageModal.classList.remove("visible");
+  }
+
+  function renderStageSelectModal() {
+    if (!stageGroupsEl) return;
+    stageGroupsEl.innerHTML = "";
+    THEMES.forEach((theme, tIdx) => {
+      const startStg = tIdx * 5 + 1;
+      const endStg = startStg + 4;
+      const group = document.createElement("div");
+
+      const title = document.createElement("h4");
+      title.className = "stage-group-title";
+      title.textContent = `Stages ${startStg}–${endStg} • ${theme.fullName}`;
+      group.appendChild(title);
+
+      const grid = document.createElement("div");
+      grid.className = "stage-grid";
+      for (let stg = startStg; stg <= endStg; stg++) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        const unlocked = stg <= maxUnlockedStage;
+        btn.className =
+          "stage-cell" +
+          (stg === currentStage ? " current" : "") +
+          (!unlocked ? " locked" : "");
+        btn.textContent = unlocked ? String(stg) : `🔒${stg}`;
+        btn.addEventListener("click", () => {
+          if (!unlocked) {
+            showToast(`Clear Stage ${maxUnlockedStage} or watch an ad to unlock Stage ${stg}!`);
+            return;
+          }
+          currentStage = stg;
+          localStorage.setItem("tc_stage", String(currentStage));
+          createStage(currentStage);
+        });
+        grid.appendChild(btn);
+      }
+      group.appendChild(grid);
+      stageGroupsEl.appendChild(group);
+    });
+
+    if (unlockStageAdBtn) {
+      const allUnlocked = maxUnlockedStage >= MAX_STAGES;
+      unlockStageAdBtn.disabled = allUnlocked;
+      unlockStageAdBtn.textContent = allUnlocked
+        ? "✓ All 25 Stages Unlocked"
+        : `📺 Unlock Stage ${maxUnlockedStage + 1} (Watch Ad)`;
+    }
+  }
+
+  if (stageLabelBtn) {
+    stageLabelBtn.addEventListener("click", () => {
+      renderStageSelectModal();
+      if (stageModal) stageModal.classList.add("visible");
+    });
+  }
+
+  if (closeStageBtn) {
+    closeStageBtn.addEventListener("click", () => {
+      if (stageModal) stageModal.classList.remove("visible");
+    });
+  }
+
+  if (unlockStageAdBtn) {
+    unlockStageAdBtn.addEventListener("click", () => {
+      if (maxUnlockedStage >= MAX_STAGES) return;
+      showRewardedAd(() => {
+        maxUnlockedStage = Math.min(MAX_STAGES, maxUnlockedStage + 1);
+        localStorage.setItem("tc_max_stage", String(maxUnlockedStage));
+        renderStageSelectModal();
+        showToast(`Stage ${maxUnlockedStage} Unlocked!`);
+      });
+    });
   }
 
   function renderUpgradeShop() {
@@ -1299,8 +1513,8 @@
     if (tankUpgDesc) {
       tankUpgDesc.textContent =
         tankLevel >= MAX_UPGRADE_LV
-          ? `Max! ${getPlayerBaseRockets()} rockets/volley, ${getPlayerRocketDamage()} dmg`
-          : `Now: ${getPlayerBaseRockets()} rocket(s), ${getPlayerRocketDamage()} dmg (+arc)`;
+          ? `Max! ${getTankMagazineSize()} mag, ${getPlayerBaseRockets()} rockets, ${getPlayerRocketDamage()} dmg`
+          : `Mag: ${getTankMagazineSize()} | ${getPlayerBaseRockets()} rocket(s), ${getPlayerRocketDamage()} dmg`;
     }
     if (tankUpgBtn) {
       tankUpgBtn.textContent = tankLevel >= MAX_UPGRADE_LV ? "MAX" : `🪙 ${tCost}`;
@@ -1355,6 +1569,17 @@
       localStorage.setItem("tc_fort_level", String(fortLevel));
       if (!battleStarted) {
         buildPlayerFort();
+
+    const pShMax = getPlayerShieldMaxHp();
+    playerShield = {
+      x: 88,
+      y: 382,
+      w: 8,
+      h: 166,
+      hp: pShMax,
+      maxHp: pShMax,
+      hitFlash: 0
+    };
         updateHUD();
       }
       renderUpgradeShop();
@@ -1403,6 +1628,17 @@
           localStorage.setItem("tc_fort_level", String(fortLevel));
           if (!battleStarted) {
             buildPlayerFort();
+
+    const pShMax = getPlayerShieldMaxHp();
+    playerShield = {
+      x: 88,
+      y: 382,
+      w: 8,
+      h: 166,
+      hp: pShMax,
+      maxHp: pShMax,
+      hitFlash: 0
+    };
             updateHUD();
           }
           showToast(`Free Upgrade: Fort Lv ${fortLevel}!`);
@@ -1442,6 +1678,10 @@
       localStorage.setItem("tc_stage", "1");
     } else {
       localStorage.setItem("tc_stage", String(currentStage + 1));
+      if (currentStage + 1 > maxUnlockedStage) {
+        maxUnlockedStage = currentStage + 1;
+        localStorage.setItem("tc_max_stage", String(maxUnlockedStage));
+      }
     }
 
     if (modalBadge) modalBadge.textContent = `Stage ${currentStage} Victory`;
@@ -1507,6 +1747,17 @@
       showRewardedAd(() => {
         repairAdUsed = true;
         buildPlayerFort();
+
+    const pShMax = getPlayerShieldMaxHp();
+    playerShield = {
+      x: 88,
+      y: 382,
+      w: 8,
+      h: 166,
+      hp: pShMax,
+      maxHp: pShMax,
+      hitFlash: 0
+    };
         // Restore ~60% of fort blocks
         const keepCount = Math.max(2, Math.ceil(playerBlocks.length * 0.6));
         playerBlocks = playerBlocks.slice(0, keepCount);
@@ -1676,6 +1927,31 @@
     }
   }
 
+  function damagePlayerShield(dmg, hitX, hitY) {
+    if (!playerShield || playerShield.hp <= 0) return false;
+    const actualDmg = Math.max(1, Math.round(dmg));
+    playerShield.hp -= actualDmg;
+    playerShield.hitFlash = 0.14;
+    spawnDebris(hitX, hitY, "#22d3ee", 4, 95);
+    playStoneExplosion(playerShield.hp <= 0);
+    if (playerShield.hp <= 0) {
+      spawnDebris(playerShield.x + 4, playerShield.y + playerShield.h * 0.5, "#67e8f9", 14, 150);
+      floatingTexts.push({
+        x: playerShield.x + 24,
+        y: playerShield.y - 10,
+        vy: -36,
+        text: "SHIELD BROKEN!",
+        color: "#22d3ee",
+        life: 1.0,
+        maxLife: 1.0,
+        scale: 1.05
+      });
+      playerShield = null;
+      triggerLightHaptic();
+    }
+    return true;
+  }
+
   function applyGravityToBlocks(blockList) {
     blockList.sort((a, b) => b.y - a.y);
     for (const b of blockList) {
@@ -1767,6 +2043,17 @@
           foe.x += (s.side === "player" ? 1 : -1) * 5;
           playSwordClash();
           spawnDebris((s.x + foe.x) * 0.5, s.y - 10, "#fde047", 3, 60);
+        }
+      } else if (s.side === "enemy" && playerShield && playerShield.hp > 0 && s.x <= playerShield.x + playerShield.w + 8) {
+        // Enemy soldier / bomber hits Player 3D Energy Shield first!
+        if (s.kind === "bomber") {
+          damagePlayerShield(s.dmg, s.x, DECK_Y - 12);
+          s.hp = 0;
+          hudDirty = true;
+        } else if (s.atkTimer <= 0) {
+          s.atkTimer = 0.75;
+          damagePlayerShield(s.dmg, s.x - 4, DECK_Y - 12);
+          hudDirty = true;
         }
       } else if (s.side === "enemy" && s.x <= 86 && playerBlocks.length > 0) {
         // Enemy soldier slashing Player Fort!
@@ -1865,6 +2152,7 @@
   }
 
   function update(dt) {
+    if (isAdPaused) return;
     elapsed += dt;
     const theme = getStageTheme(currentStage);
 
@@ -1903,14 +2191,32 @@
       tankX = Math.max(TANK_MIN_X, Math.min(TANK_MAX_X, tankX + moveDir * 82 * dt));
     }
 
-    // Reload timer
+    // Magazine reload timer (2.0s)
     let hudDirty = false;
     if (playerReloadTimer > 0) {
+      const prevTenths = Math.ceil(playerReloadTimer * 10);
       playerReloadTimer = Math.max(0, playerReloadTimer - dt);
-      if (playerReloadTimer === 0) hudDirty = true;
+      if (Math.ceil(playerReloadTimer * 10) !== prevTenths) hudDirty = true;
+      if (playerReloadTimer === 0) {
+        ammoInMag = getTankMagazineSize();
+        hudDirty = true;
+      }
     }
 
-    // Oscillate gates, update 2.5s cooldown & moving blocker plate
+    if (enemyShield && enemyShield.hitFlash > 0) {
+      enemyShield.hitFlash = Math.max(0, enemyShield.hitFlash - dt);
+    }
+    if (playerShield && playerShield.hitFlash > 0) {
+      playerShield.hitFlash = Math.max(0, playerShield.hitFlash - dt);
+    }
+    for (let i = shieldShockwaves.length - 1; i >= 0; i--) {
+      const sw = shieldShockwaves[i];
+      sw.life -= dt;
+      sw.r += ((sw.maxR - 12) / sw.maxLife) * dt;
+      if (sw.life <= 0) shieldShockwaves.splice(i, 1);
+    }
+
+    // Oscillate gates, update 2.5s cooldown & sliding steel deflectors
     for (const g of gates) {
       g.y = g.baseY + Math.sin(elapsed * g.speed + g.phase) * g.amp;
       if (g.flash > 0) g.flash = Math.max(0, g.flash - dt * 3.5);
@@ -1919,8 +2225,8 @@
         if (g.cooldown <= 0) g.activeVolleyId = null;
       }
     }
-    if (blockerPlate) {
-      blockerPlate.y = blockerPlate.baseY + Math.sin(elapsed * blockerPlate.speed + blockerPlate.phase) * blockerPlate.amp;
+    for (const df of deflectors) {
+      df.y = df.baseY + Math.sin(elapsed * df.speed + df.phase) * df.amp;
     }
 
     // Real-time combat timers once battle starts
@@ -1930,12 +2236,12 @@
         const spawnInterval = Math.max(1.45, 3.6 - currentStage * 0.085);
         enemySpawnTimer = spawnInterval;
         const roll = Math.random();
-        const kind =
-          currentStage >= 6 && roll < 0.34
-            ? "knight"
-            : currentStage >= 8 && roll > 0.78
-              ? "bomber"
-              : "raider";
+        let kind = "raider";
+        if (currentStage >= 4 && roll > 0.72) {
+          kind = "bomber";
+        } else if (currentStage >= 6 && roll < 0.34) {
+          kind = "knight";
+        }
         spawnSoldier("enemy", kind);
       }
 
@@ -1948,7 +2254,7 @@
 
       enemyCannonTimer -= dt;
       if (enemyCannonTimer <= 0) {
-        enemyCannonTimer = Math.max(3.2, 6.2 - currentStage * 0.11);
+        enemyCannonTimer = Math.max(2.9, 6.2 - currentStage * 0.12);
         fireEnemyBallisticShot();
       }
     }
@@ -1977,19 +2283,20 @@
         });
       }
 
-      // Check moving iron blocker plate
-      if (
-        blockerPlate &&
-        r.x >= blockerPlate.x &&
-        r.x <= blockerPlate.x + blockerPlate.w &&
-        r.y >= blockerPlate.y &&
-        r.y <= blockerPlate.y + blockerPlate.h
-      ) {
-        spawnDebris(r.x, r.y, "#cbd5e1", 5, 110);
-        playStoneExplosion(false);
-        rockets.splice(i, 1);
-        continue;
+      // Check sliding metallic steel deflector shields
+      let deflected = false;
+      if (r.owner === "player") {
+        for (const df of deflectors) {
+          if (r.x >= df.x && r.x <= df.x + df.w && r.y >= df.y && r.y <= df.y + df.h) {
+            spawnDebris(r.x, r.y, "#cbd5e1", 5, 115);
+            playStoneExplosion(false);
+            rockets.splice(i, 1);
+            deflected = true;
+            break;
+          }
+        }
       }
+      if (deflected) continue;
 
       // Center multiplier gates (2.5s per-gate cooldown between volleys)
       for (const g of gates) {
@@ -2004,16 +2311,47 @@
 
       let hit = false;
       if (r.owner === "player") {
+        // Enemy Holographic Energy Shield (Stages 4+)
+        if (
+          enemyShield &&
+          enemyShield.hp > 0 &&
+          r.x >= enemyShield.x - 3 &&
+          r.x <= enemyShield.x + enemyShield.w + 4 &&
+          r.y >= enemyShield.y &&
+          r.y <= enemyShield.y + enemyShield.h
+        ) {
+          enemyShield.hp -= r.damage;
+          enemyShield.hitFlash = 0.12;
+          spawnDebris(r.x, r.y, "#38bdf8", 4, 90);
+          playStoneExplosion(enemyShield.hp <= 0);
+          if (enemyShield.hp <= 0) {
+            spawnDebris(enemyShield.x, enemyShield.y + enemyShield.h * 0.5, "#67e8f9", 14, 150);
+            floatingTexts.push({
+              x: enemyShield.x,
+              y: enemyShield.y - 10,
+              vy: -36,
+              text: "SHIELD DOWN!",
+              color: "#38bdf8",
+              life: 1.0,
+              maxLife: 1.0,
+              scale: 1.1
+            });
+            enemyShield = null;
+          }
+          hit = true;
+        }
         // Damage enemy soldiers on bridge
-        for (let sIdx = soldiers.length - 1; sIdx >= 0; sIdx--) {
-          const s = soldiers[sIdx];
-          if (s.side === "enemy" && Math.abs(r.x - s.x) <= 12 && Math.abs(r.y - (s.y - 10)) <= 14) {
-            s.hp -= r.damage;
-            s.hitFlash = 0.14;
-            spawnDebris(r.x, r.y, "#ff7b00", 4, 85);
-            if (s.hp <= 0) soldiers.splice(sIdx, 1);
-            hit = true;
-            break;
+        if (!hit) {
+          for (let sIdx = soldiers.length - 1; sIdx >= 0; sIdx--) {
+            const s = soldiers[sIdx];
+            if (s.side === "enemy" && Math.abs(r.x - s.x) <= 12 && Math.abs(r.y - (s.y - 10)) <= 14) {
+              s.hp -= r.damage;
+              s.hitFlash = 0.14;
+              spawnDebris(r.x, r.y, "#ff7b00", 4, 85);
+              if (s.hp <= 0) soldiers.splice(sIdx, 1);
+              hit = true;
+              break;
+            }
           }
         }
         // Damage enemy defenders
@@ -2050,15 +2388,29 @@
           hit = true;
         }
       } else {
-        // Enemy rocket hitting Player Fort blocks
-        for (let bIdx = playerBlocks.length - 1; bIdx >= 0; bIdx--) {
-          const b = playerBlocks[bIdx];
-          if (r.x >= b.x - 3 && r.x <= b.x + b.w + 3 && r.y >= b.y - 3 && r.y <= b.y + b.h + 3) {
-            damageTarget(b, r.damage, r.x, r.y, false);
-            if (b.hp <= 0) playerBlocks.splice(bIdx, 1);
-            hit = true;
-            hudDirty = true;
-            break;
+        // Enemy rocket hitting Player 3D Energy Shield first, then Player Fort blocks
+        if (
+          playerShield &&
+          playerShield.hp > 0 &&
+          r.x >= playerShield.x - 4 &&
+          r.x <= playerShield.x + playerShield.w + 4 &&
+          r.y >= playerShield.y &&
+          r.y <= playerShield.y + playerShield.h
+        ) {
+          damagePlayerShield(r.damage, r.x, r.y);
+          hit = true;
+          hudDirty = true;
+        }
+        if (!hit) {
+          for (let bIdx = playerBlocks.length - 1; bIdx >= 0; bIdx--) {
+            const b = playerBlocks[bIdx];
+            if (r.x >= b.x - 3 && r.x <= b.x + b.w + 3 && r.y >= b.y - 3 && r.y <= b.y + b.h + 3) {
+              damageTarget(b, r.damage, r.x, r.y, false);
+              if (b.hp <= 0) playerBlocks.splice(bIdx, 1);
+              hit = true;
+              hudDirty = true;
+              break;
+            }
           }
         }
       }
@@ -2461,19 +2813,84 @@
       ctx.restore();
     }
 
-    // 3D Beveled Moving Iron Blocker Plate
-    if (blockerPlate) {
+    // 3D Beveled Sliding Steel Deflector Shields
+    for (const df of deflectors) {
       ctx.save();
-      const plateGrad = ctx.createLinearGradient(blockerPlate.x, 0, blockerPlate.x + blockerPlate.w, 0);
-      plateGrad.addColorStop(0, "#cbd5e1");
+      const plateGrad = ctx.createLinearGradient(df.x, 0, df.x + df.w, 0);
+      plateGrad.addColorStop(0, "#e2e8f0");
       plateGrad.addColorStop(0.5, "#64748b");
-      plateGrad.addColorStop(1, "#334155");
+      plateGrad.addColorStop(1, "#1e293b");
       ctx.fillStyle = plateGrad;
-      ctx.strokeStyle = "#f1f5f9";
+      ctx.strokeStyle = "#f8fafc";
       ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.roundRect(blockerPlate.x, blockerPlate.y, blockerPlate.w, blockerPlate.h, 4);
+      ctx.roundRect(df.x, df.y, df.w, df.h, 4);
       ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 3D Holographic Enemy Energy Shield (Stages 4+) with visible HP bar
+    if (enemyShield && enemyShield.hp > 0) {
+      ctx.save();
+      const sh = enemyShield;
+      const flash = sh.hitFlash > 0;
+      ctx.shadowColor = "#38bdf8";
+      ctx.shadowBlur = flash ? 22 : 14;
+      const shGrad = ctx.createLinearGradient(sh.x, sh.y, sh.x + sh.w, sh.y + sh.h);
+      shGrad.addColorStop(0, flash ? "rgba(255,255,255,0.9)" : "rgba(56, 189, 248, 0.72)");
+      shGrad.addColorStop(0.5, flash ? "rgba(255,255,255,0.85)" : "rgba(168, 85, 247, 0.52)");
+      shGrad.addColorStop(1, flash ? "rgba(255,255,255,0.9)" : "rgba(56, 189, 248, 0.72)");
+      ctx.fillStyle = shGrad;
+      ctx.strokeStyle = "#bae6fd";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.roundRect(sh.x, sh.y, sh.w, sh.h, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Visible Shield HP Bar above shield
+      ctx.shadowBlur = 0;
+      const barW = 46;
+      const barX = sh.x + sh.w * 0.5 - barW * 0.5;
+      const barY = sh.y - 12;
+      ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+      ctx.fillRect(barX, barY, barW, 5);
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(barX, barY, barW * Math.max(0, sh.hp / sh.maxHp), 5);
+      ctx.restore();
+    }
+
+    // Player 3D Holographic Cyan-Blue Energy Shield
+    if (playerShield && playerShield.hp > 0) {
+      ctx.save();
+      const sh = playerShield;
+      const flash = sh.hitFlash > 0;
+      ctx.shadowColor = "#22d3ee";
+      ctx.shadowBlur = flash ? 22 : 14;
+      const shGrad = ctx.createLinearGradient(sh.x, sh.y, sh.x + sh.w, sh.y + sh.h);
+      shGrad.addColorStop(0, flash ? "rgba(255,255,255,0.92)" : "rgba(34, 211, 238, 0.78)");
+      shGrad.addColorStop(0.5, flash ? "rgba(255,255,255,0.85)" : "rgba(99, 102, 241, 0.52)");
+      shGrad.addColorStop(1, flash ? "rgba(255,255,255,0.92)" : "rgba(34, 211, 238, 0.78)");
+      ctx.fillStyle = shGrad;
+      ctx.strokeStyle = "#a5f3fc";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.roundRect(sh.x, sh.y, sh.w, sh.h, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Defensive Shield Recharge Shockwave Rings
+    for (const sw of shieldShockwaves) {
+      const alpha = Math.max(0, sw.life / sw.maxLife);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = "#67e8f9";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, sw.r, -Math.PI * 0.55, Math.PI * 0.15);
       ctx.stroke();
       ctx.restore();
     }

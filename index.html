@@ -1,6 +1,31 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+  <script id="__tg_lp_guard__">
+    (function () {
+      try {
+        var h = window.location.hash || "";
+        var p = new URLSearchParams(h.charAt(0) === "#" ? h.slice(1) : h);
+        var raw = sessionStorage.getItem("__telegram__initParams");
+        var s = raw ? JSON.parse(raw) : null;
+        if (!p.get("tgWebAppData") && s && s.tgWebAppData) {
+          p.set("tgWebAppData", s.tgWebAppData);
+        }
+        if (p.get("tgWebAppData")) {
+          if (!p.get("tgWebAppVersion")) p.set("tgWebAppVersion", (s && s.tgWebAppVersion) || "8.0");
+          if (!p.get("tgWebAppPlatform")) p.set("tgWebAppPlatform", (s && s.tgWebAppPlatform) || "android");
+          if (!p.get("tgWebAppThemeParams")) {
+            var tp = s && s.tgWebAppThemeParams;
+            p.set("tgWebAppThemeParams", typeof tp === "string" ? tp : JSON.stringify(tp || {}));
+          }
+          var nextHash = "#" + p.toString();
+          if (nextHash !== h) {
+            history.replaceState(null, "", window.location.pathname + window.location.search + nextHash);
+          }
+        }
+      } catch (_) {}
+    })();
+  </script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Tower Crushers</title>
@@ -115,8 +140,9 @@
     }
 
     .stage-pill {
-      background: rgba(24, 10, 48, 0.82);
-      border: 1.5px solid rgba(255, 214, 102, 0.45);
+      pointer-events: auto;
+      background: rgba(24, 10, 48, 0.86);
+      border: 1.5px solid rgba(255, 214, 102, 0.52);
       color: #ffd666;
       font-size: 11px;
       font-weight: 800;
@@ -125,6 +151,15 @@
       border-radius: 999px;
       text-transform: uppercase;
       white-space: nowrap;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: transform 0.1s ease, background 0.15s ease;
+    }
+
+    .stage-pill:active {
+      transform: scale(0.95);
     }
 
     .hud-right {
@@ -192,6 +227,50 @@
 
     .fort-stat.left .hp-fill {
       background: linear-gradient(90deg, #0ea5e9, #38bdf8);
+    }
+
+    .shield-track {
+      width: 100%;
+      height: 4px;
+      margin-top: 3px;
+      background: rgba(56, 189, 248, 0.14);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .shield-fill {
+      height: 100%;
+      width: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #22d3ee, #818cf8);
+      box-shadow: 0 0 6px rgba(34, 211, 238, 0.7);
+      transition: width 0.18s ease;
+    }
+
+    .recharge-shield-btn {
+      pointer-events: auto;
+      display: none;
+      border: 1.5px solid #67e8f9;
+      background: linear-gradient(135deg, rgba(14, 116, 144, 0.92), rgba(79, 70, 229, 0.92));
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 8px 11px;
+      border-radius: 12px;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(34, 211, 238, 0.35);
+      white-space: nowrap;
+      transition: transform 0.1s ease;
+    }
+
+    .recharge-shield-btn.visible {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .recharge-shield-btn:active {
+      transform: scale(0.95);
     }
 
     .fort-stat.right .hp-fill {
@@ -462,6 +541,69 @@
       cursor: default;
     }
 
+    /* Stage Select Modal */
+    .stage-modal-card {
+      max-height: 82dvh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .stage-groups-scroll {
+      overflow-y: auto;
+      max-height: 48dvh;
+      padding-right: 4px;
+      margin-bottom: 12px;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .stage-group-title {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: #ffd166;
+      margin: 0 0 6px;
+    }
+
+    .stage-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+    }
+
+    .stage-cell {
+      border: 1.5px solid rgba(255, 255, 255, 0.22);
+      background: linear-gradient(180deg, rgba(88, 28, 135, 0.72), rgba(30, 11, 56, 0.9));
+      color: #ffffff;
+      border-radius: 10px;
+      padding: 9px 4px;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45);
+      transition: transform 0.1s ease;
+    }
+
+    .stage-cell:active {
+      transform: scale(0.94);
+    }
+
+    .stage-cell.current {
+      border-color: #ffd166;
+      background: linear-gradient(180deg, #f59e0b, #b45309);
+      color: #1a082e;
+    }
+
+    .stage-cell.locked {
+      opacity: 0.48;
+      background: rgba(15, 6, 30, 0.75);
+      color: #94a3b8;
+      cursor: not-allowed;
+    }
+
     /* Non-blocking Toast */
     #toast {
       position: absolute;
@@ -497,7 +639,7 @@
     <div id="hud">
       <div class="hud-top-row">
         <button id="lobby-btn" class="hud-btn" type="button" aria-label="Back to Lobby">← Lobby</button>
-        <div id="stage-label" class="stage-pill">Stage 1 • Twilight</div>
+        <button id="stage-label" class="stage-pill" type="button" aria-label="Select Stage">Stg 1 • Twilight ▾</button>
         <div class="hud-right">
           <div id="coin-label" class="coin-pill">🪙 <span id="coin-value">0</span></div>
           <button id="shop-btn" class="hud-btn" type="button" aria-label="Upgrades">🛠️</button>
@@ -512,6 +654,7 @@
             <span id="player-blocks-label" class="fort-blocks-count">0 blk</span>
           </div>
           <div class="hp-track"><div id="player-hp-fill" class="hp-fill"></div></div>
+          <div class="shield-track"><div id="player-shield-fill" class="shield-fill"></div></div>
         </div>
 
         <div class="center-badges">
@@ -535,6 +678,7 @@
         <button id="move-right-btn" class="move-btn" type="button" aria-label="Move Tank Right">▶</button>
       </div>
       <div id="aim-hint">Fire to start battle! Drag to aim!</div>
+      <button id="recharge-shield-btn" class="recharge-shield-btn" type="button">🛡️ Recharge Shield (📺 AD)</button>
     </div>
 
     <!-- Post-Level Victory / Defeat Modal -->
@@ -591,6 +735,19 @@
           <button id="shop-free-upg-ad-btn" class="btn-ad" type="button">📺 Free +1 Upgrade (Watch Ad)</button>
           <button id="shop-squad-ad-btn" class="btn-ad" type="button">📺 Deploy Elite Bomb Squad (Watch Ad)</button>
           <button id="close-upgrade-btn" class="btn-primary" type="button">Back to Battle</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stage Select Modal -->
+    <div id="stage-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+      <div class="modal-card stage-modal-card">
+        <div class="modal-badge">Campaign</div>
+        <h2 class="modal-title">Select Stage (1–25)</h2>
+        <div id="stage-groups" class="stage-groups-scroll"></div>
+        <div class="modal-actions">
+          <button id="unlock-stage-ad-btn" class="btn-ad" type="button">📺 Unlock Next Stage (Watch Ad)</button>
+          <button id="close-stage-btn" class="btn-primary" type="button">Close</button>
         </div>
       </div>
     </div>
