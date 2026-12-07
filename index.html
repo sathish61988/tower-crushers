@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Tower Crushers</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://sad.adsgram.ai/js/sad.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: #120624;
+      color: #ffffff;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #game-shell {
+      position: relative;
+      width: 100%;
+      max-width: 500px;
+      height: 100dvh;
+      margin: 0 auto;
+      overflow: hidden;
+      background: #1a0933;
+      box-shadow: 0 0 40px rgba(0, 0, 0, 0.7);
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* Top HUD */
+    #hud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: max(10px, env(safe-area-inset-top)) 12px 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .hud-btn {
+      pointer-events: auto;
+      border: 1.5px solid rgba(255, 255, 255, 0.28);
+      background: rgba(24, 10, 48, 0.72);
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 7px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      line-height: 1;
+      transition: transform 0.1s ease, background 0.15s ease;
+    }
+
+    .hud-btn:active {
+      transform: scale(0.95);
+    }
+
+    .hud-center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .stage-pill {
+      background: rgba(24, 10, 48, 0.78);
+      border: 1.5px solid rgba(255, 214, 102, 0.45);
+      color: #ffd666;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      text-transform: uppercase;
+    }
+
+    .volley-pill {
+      font-size: 11px;
+      font-weight: 700;
+      color: #f4d9ff;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+    }
+
+    .hud-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .coin-pill {
+      background: rgba(24, 10, 48, 0.78);
+      border: 1.5px solid rgba(255, 200, 60, 0.5);
+      color: #ffd166;
+      font-size: 13px;
+      font-weight: 800;
+      padding: 6px 10px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    /* Aim Hint */
+    #aim-hint {
+      position: absolute;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(20, 8, 42, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #f3e5ff;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 14px;
+      border-radius: 999px;
+      pointer-events: none;
+      opacity: 0.92;
+      transition: opacity 0.25s ease;
+      z-index: 8;
+      white-space: nowrap;
+    }
+
+    #aim-hint.hidden {
+      opacity: 0;
+    }
+
+    /* Post-Level / Out-of-Volleys Modal */
+    #overlay-modal {
+      position: absolute;
+      inset: 0;
+      background: rgba(12, 4, 26, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 20;
+    }
+
+    #overlay-modal.visible {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 330px;
+      background: linear-gradient(180deg, #2d1254 0%, #190934 100%);
+      border: 2px solid rgba(255, 214, 102, 0.55);
+      border-radius: 22px;
+      padding: 22px 20px;
+      text-align: center;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+    }
+
+    .modal-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.9px;
+      text-transform: uppercase;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255, 209, 102, 0.18);
+      color: #ffd166;
+      margin-bottom: 8px;
+    }
+
+    .modal-title {
+      margin: 0 0 6px;
+      font-size: 24px;
+      font-weight: 900;
+      color: #ffffff;
+    }
+
+    .modal-sub {
+      margin: 0 0 16px;
+      font-size: 14px;
+      color: #d8c2f0;
+      line-height: 1.4;
+    }
+
+    .modal-reward {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: rgba(255, 209, 102, 0.14);
+      border: 1.5px solid rgba(255, 209, 102, 0.45);
+      color: #ffd166;
+      font-size: 18px;
+      font-weight: 900;
+      padding: 8px 18px;
+      border-radius: 14px;
+      margin-bottom: 18px;
+    }
+
+    .modal-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .btn-primary, .btn-ad, .btn-secondary {
+      width: 100%;
+      border: none;
+      border-radius: 14px;
+      padding: 13px 16px;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform 0.1s ease, opacity 0.15s ease;
+    }
+
+    .btn-primary:active, .btn-ad:active, .btn-secondary:active {
+      transform: scale(0.97);
+    }
+
+    .btn-ad {
+      background: linear-gradient(135deg, #ffd166 0%, #f77f00 100%);
+      color: #1f0a38;
+      box-shadow: 0 6px 18px rgba(247, 127, 0, 0.35);
+    }
+
+    .btn-ad:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #9d4edd 0%, #5a189a 100%);
+      color: #ffffff;
+      border: 1.5px solid rgba(255, 255, 255, 0.25);
+    }
+
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.1);
+      color: #e9d8fd;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    /* Non-blocking Toast */
+    #toast {
+      position: absolute;
+      bottom: max(22px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      background: rgba(26, 12, 52, 0.94);
+      border: 1.5px solid rgba(255, 255, 255, 0.25);
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 10px 16px;
+      border-radius: 12px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      z-index: 30;
+      max-width: 88%;
+      text-align: center;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    }
+
+    #toast.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div id="game-shell">
+    <canvas id="game-canvas"></canvas>
+
+    <div id="hud">
+      <button id="lobby-btn" class="hud-btn" type="button" aria-label="Back to Lobby">← Lobby</button>
+
+      <div class="hud-center">
+        <div id="stage-label" class="stage-pill">Stage 1 / 25</div>
+        <div id="volley-label" class="volley-pill">Rockets: 4</div>
+      </div>
+
+      <div class="hud-right">
+        <div id="coin-label" class="coin-pill">🪙 <span id="coin-value">0</span></div>
+        <button id="mute-btn" class="hud-btn" type="button" aria-label="Toggle Sound">🔊</button>
+      </div>
+    </div>
+
+    <div id="aim-hint">Drag anywhere to aim &amp; release to fire!</div>
+
+    <div id="overlay-modal" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <div id="modal-badge" class="modal-badge">Victory</div>
+        <h2 id="modal-title" class="modal-title">Fortress Crushed!</h2>
+        <p id="modal-sub" class="modal-sub">Direct hit through the canyon gates.</p>
+        <div id="modal-reward" class="modal-reward">🪙 +65 Coins</div>
+        <div class="modal-actions">
+          <button id="modal-ad-btn" class="btn-ad" type="button">📺 2x Coins (Watch Ad)</button>
+          <button id="modal-next-btn" class="btn-primary" type="button">Next Stage →</button>
+          <button id="modal-retry-btn" class="btn-secondary" type="button">Retry Stage</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
