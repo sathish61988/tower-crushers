@@ -604,6 +604,171 @@
       cursor: not-allowed;
     }
 
+    /* 3D CG Home Screen Overlay */
+    #game-shell.is-home #stage-label,
+    #game-shell.is-home #shop-btn,
+    #game-shell.is-home #home-btn,
+    #game-shell.is-home .fort-bars-row,
+    #game-shell.is-home #bottom-bar {
+      display: none;
+    }
+
+    #home-screen {
+      position: absolute;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 64px 18px 28px;
+      background: radial-gradient(circle at 50% 42%, rgba(22, 8, 46, 0.25) 0%, rgba(12, 4, 26, 0.68) 100%);
+      z-index: 8;
+      text-align: center;
+    }
+
+    #game-shell.is-home #home-screen {
+      display: flex;
+    }
+
+    .home-emblem {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .home-crest {
+      width: 78px;
+      height: 78px;
+      filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.6));
+      margin-bottom: -8px;
+    }
+
+    .home-logo-3d {
+      margin: 0;
+      font-size: 38px;
+      font-weight: 900;
+      line-height: 0.96;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      background: linear-gradient(180deg, #fff7cc 0%, #ffd166 42%, #f97316 78%, #dc2626 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      -webkit-text-stroke: 1.5px rgba(58, 12, 24, 0.9);
+      filter: drop-shadow(0 4px 0 #450a0a) drop-shadow(0 10px 22px rgba(0, 0, 0, 0.72));
+    }
+
+    .home-progress-pill {
+      margin: 8px 0 20px;
+      background: rgba(18, 6, 36, 0.84);
+      border: 1.5px solid rgba(255, 214, 102, 0.52);
+      color: #fde68a;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      padding: 6px 14px;
+      border-radius: 999px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+    }
+
+    .home-play-btn {
+      width: 100%;
+      max-width: 280px;
+      border: 2px solid #fde68a;
+      border-radius: 18px;
+      padding: 16px 20px;
+      font-size: 19px;
+      font-weight: 900;
+      letter-spacing: 0.6px;
+      color: #ffffff;
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.55);
+      background: linear-gradient(180deg, #34d399 0%, #059669 52%, #065f46 100%);
+      box-shadow: 0 6px 0 #064e3b, 0 12px 28px rgba(16, 185, 129, 0.45);
+      cursor: pointer;
+      animation: playGlow 2.2s ease-in-out infinite;
+      transition: transform 0.1s ease;
+      margin-bottom: 18px;
+    }
+
+    .home-play-btn:active {
+      transform: translateY(3px) scale(0.98);
+      box-shadow: 0 3px 0 #064e3b, 0 6px 16px rgba(16, 185, 129, 0.35);
+    }
+
+    @keyframes playGlow {
+      0%, 100% { box-shadow: 0 6px 0 #064e3b, 0 10px 24px rgba(16, 185, 129, 0.4); }
+      50% { box-shadow: 0 6px 0 #064e3b, 0 14px 34px rgba(52, 211, 153, 0.72); }
+    }
+
+    .home-cards-grid {
+      width: 100%;
+      max-width: 320px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 9px;
+    }
+
+    .home-action-card {
+      position: relative;
+      border: 1.5px solid rgba(255, 255, 255, 0.28);
+      border-radius: 14px;
+      padding: 12px 6px;
+      background: linear-gradient(180deg, rgba(76, 29, 149, 0.88) 0%, rgba(30, 11, 56, 0.94) 100%);
+      box-shadow: 0 4px 0 rgba(12, 4, 26, 0.9), 0 8px 18px rgba(0, 0, 0, 0.45);
+      color: #ffffff;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      transition: transform 0.1s ease;
+    }
+
+    .home-action-card:active {
+      transform: translateY(2px) scale(0.97);
+    }
+
+    .home-action-card.ad-card {
+      border-color: rgba(255, 209, 102, 0.65);
+      background: linear-gradient(180deg, rgba(180, 83, 9, 0.92) 0%, rgba(120, 53, 15, 0.96) 100%);
+    }
+
+    .home-card-icon {
+      font-size: 20px;
+      line-height: 1;
+    }
+
+    .home-card-label {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      color: #f3e8ff;
+    }
+
+    .home-action-card.ad-card .home-card-label {
+      color: #fde68a;
+    }
+
+    .home-upg-dot {
+      display: none;
+      position: absolute;
+      top: 5px;
+      right: 5px;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #ffd166;
+      box-shadow: 0 0 8px #ffd166;
+    }
+
+    .home-upg-dot.visible {
+      display: block;
+    }
+
     /* Non-blocking Toast */
     #toast {
       position: absolute;
@@ -633,12 +798,15 @@
   </style>
 </head>
 <body>
-  <div id="game-shell">
+  <div id="game-shell" class="is-home">
     <canvas id="game-canvas"></canvas>
 
     <div id="hud">
       <div class="hud-top-row">
-        <button id="lobby-btn" class="hud-btn" type="button" aria-label="Back to Lobby">← Lobby</button>
+        <div style="display:flex;align-items:center;gap:5px;">
+          <button id="lobby-btn" class="hud-btn" type="button" aria-label="Back to Lobby">← Lobby</button>
+          <button id="home-btn" class="hud-btn" type="button" aria-label="Home Screen">🏠</button>
+        </div>
         <button id="stage-label" class="stage-pill" type="button" aria-label="Select Stage">Stg 1 • Twilight ▾</button>
         <div class="hud-right">
           <div id="coin-label" class="coin-pill">🪙 <span id="coin-value">0</span></div>
@@ -679,6 +847,53 @@
       </div>
       <div id="aim-hint">Fire to start battle! Drag to aim!</div>
       <button id="recharge-shield-btn" class="recharge-shield-btn" type="button">🛡️ Recharge Shield (📺 AD)</button>
+    </div>
+
+    <!-- 3D CG Home Screen Overlay -->
+    <div id="home-screen">
+      <div class="home-emblem">
+        <svg class="home-crest" viewBox="0 0 80 80" aria-hidden="true">
+          <defs>
+            <linearGradient id="crestShield" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#fde68a" />
+              <stop offset="50%" stop-color="#f59e0b" />
+              <stop offset="100%" stop-color="#991b1b" />
+            </linearGradient>
+            <linearGradient id="crestSteel" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#f1f5f9" />
+              <stop offset="100%" stop-color="#475569" />
+            </linearGradient>
+          </defs>
+          <path d="M40 6 L68 18 V40 C68 57 55 69 40 74 C25 69 12 57 12 40 V18 Z" fill="url(#crestShield)" stroke="#fff7cc" stroke-width="2.5" />
+          <path d="M40 12 L61 21 V39 C61 52 51 62 40 66 C29 62 19 52 19 39 V21 Z" fill="#1e0b36" opacity="0.88" />
+          <g transform="translate(40,42) rotate(-28)">
+            <rect x="-18" y="-6" width="32" height="12" rx="4" fill="url(#crestSteel)" />
+            <rect x="10" y="-7" width="6" height="14" rx="2" fill="#ffd166" />
+          </g>
+          <circle cx="34" cy="48" r="6" fill="#ffd166" stroke="#1e0b36" stroke-width="2" />
+        </svg>
+        <h1 class="home-logo-3d">TOWER<br/>CRUSHERS</h1>
+      </div>
+
+      <div id="home-progress-pill" class="home-progress-pill">STAGE 1 • TWILIGHT CANYON</div>
+
+      <button id="home-play-btn" class="home-play-btn" type="button">⚔️ PLAY BATTLE</button>
+
+      <div class="home-cards-grid">
+        <button id="home-upgrades-btn" class="home-action-card" type="button">
+          <span id="home-upg-dot" class="home-upg-dot"></span>
+          <span class="home-card-icon">🔧</span>
+          <span class="home-card-label">Upgrades</span>
+        </button>
+        <button id="home-stages-btn" class="home-action-card" type="button">
+          <span class="home-card-icon">🗺️</span>
+          <span class="home-card-label">Stages</span>
+        </button>
+        <button id="home-coins-ad-btn" class="home-action-card ad-card" type="button">
+          <span class="home-card-icon">📺</span>
+          <span class="home-card-label">+150 Coins</span>
+        </button>
+      </div>
     </div>
 
     <!-- Post-Level Victory / Defeat Modal -->

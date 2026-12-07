@@ -120,14 +120,14 @@
     if (el) el.textContent = String(totalCoins);
     const shopEl = document.getElementById("shop-coins-label");
     if (shopEl) shopEl.textContent = String(totalCoins);
+    const canAfford =
+      (fortLevel < MAX_UPGRADE_LV && totalCoins >= getUpgradeCost(fortLevel)) ||
+      (tankLevel < MAX_UPGRADE_LV && totalCoins >= getUpgradeCost(tankLevel)) ||
+      (bombLevel < MAX_UPGRADE_LV && totalCoins >= getUpgradeCost(bombLevel));
     const sBtn = document.getElementById("shop-btn");
-    if (sBtn) {
-      const canAfford =
-        (fortLevel < MAX_UPGRADE_LV && totalCoins >= getUpgradeCost(fortLevel)) ||
-        (tankLevel < MAX_UPGRADE_LV && totalCoins >= getUpgradeCost(tankLevel)) ||
-        (bombLevel < MAX_UPGRADE_LV && totalCoins >= getUpgradeCost(bombLevel));
-      sBtn.classList.toggle("has-upgrade", canAfford);
-    }
+    if (sBtn) sBtn.classList.toggle("has-upgrade", canAfford);
+    const homeDot = document.getElementById("home-upg-dot");
+    if (homeDot) homeDot.classList.toggle("visible", canAfford);
   }
 
   function saveCoins(newAmount) {
@@ -611,9 +611,28 @@
   const MAG_RELOAD_TIME = 2.0;
 
   let enemyAimAngle = -2.55;
-  let enemyCannonTimer = 3.5;
+  let enemyCannonTimer = 3.2;
+  let enemyBurstRemaining = 0;
+  let enemyBurstDelay = 0;
+  let enemyBurstSpacing = 0;
+  let enemyBurstSpeedMult = 1.0;
+  let enemyCharge = 0;
   let enemySpawnTimer = 1.6;
   let playerSpawnTimer = 2.8;
+
+  function getEnemyCannonInterval(stage) {
+    if (stage <= 3) return 3.2;
+    if (stage <= 8) return 2.2;
+    if (stage <= 15) return 1.6;
+    return 1.1;
+  }
+
+  function getEnemyBurstConfig(stage) {
+    if (stage <= 3) return { count: 1, spacing: 0, speedMult: 1.0 };
+    if (stage <= 8) return { count: Math.random() < 0.5 ? 2 : 1, spacing: 0.25, speedMult: 1.25 };
+    if (stage <= 15) return { count: 2, spacing: 0.25, speedMult: 1.4 };
+    return { count: 3, spacing: 0.2, speedMult: 1.55 };
+  }
 
   let playerRecoil = 0;
   let enemyRecoil = 0;
@@ -644,6 +663,7 @@
   let playerMaxFortHp = 1;
   let enemyMaxFortHp = 1;
   let nextVolleyId = 1;
+  let homeDemoTimer = 0.6;
   const volleySpawnCounts = new Map();
 
   function initAmbient(theme) {
@@ -759,6 +779,8 @@
   }
 
   function createStage(stageNum) {
+    const shell = document.getElementById("game-shell");
+    if (shell) shell.classList.remove("is-home");
     state = "ready";
     battleStarted = false;
     coinsAdUsed = false;
@@ -775,7 +797,10 @@
     nextVolleyId = 1;
     ammoInMag = getTankMagazineSize();
     playerReloadTimer = 0;
-    enemyCannonTimer = Math.max(2.9, 6.2 - stageNum * 0.12);
+    enemyCannonTimer = getEnemyCannonInterval(stageNum);
+    enemyBurstRemaining = 0;
+    enemyBurstDelay = 0;
+    enemyCharge = 0;
     enemySpawnTimer = 1.2;
     playerSpawnTimer = 2.4;
     playerRecoil = 0;
@@ -1192,30 +1217,31 @@
     spawnMuzzleParticles(muzzleX, muzzleY, aimAngle);
   }
 
-  function fireEnemyBallisticShot() {
+  function fireEnemyBallisticShot(speedMult = 1.0) {
     if (enemyBlocks.length === 0) return;
 
     // Prefer aiming through an active (non-cooling) center multiplier gate
-    const allowX20 = currentStage >= 11;
+    const allowX20 = currentStage >= 9;
     const activeGates = gates.filter(
       (g) => g.cooldown <= 0 && (g.mult === 10 || (allowX20 && g.mult === 20))
     );
 
     let targetX = tankX;
     let targetY = TANK_Y;
-    let T = 1.35 + Math.random() * 0.35;
+    let T = (1.32 + Math.random() * 0.3) / speedMult;
 
-    if (activeGates.length > 0 && Math.random() < Math.min(0.85, 0.45 + currentStage * 0.02)) {
+    const gateChance = currentStage <= 3 ? 0.35 : currentStage <= 8 ? 0.65 : 0.85;
+    if (activeGates.length > 0 && Math.random() < gateChance) {
       const chosenGate = activeGates[Math.floor(Math.random() * activeGates.length)];
       targetX = chosenGate.x + chosenGate.w * 0.5;
       targetY = chosenGate.y + chosenGate.h * 0.5;
-      // Time to reach gate so arc continues cleanly onto Player's left fort
-      T = 0.62 + Math.random() * 0.14;
+      // Time to reach gate scaled by stage rocket speed multiplier
+      T = (0.64 + Math.random() * 0.12) / speedMult;
     } else if (playerBlocks.length > 0) {
       const targetBlock = playerBlocks[Math.floor(Math.random() * playerBlocks.length)];
       targetX = targetBlock.x + targetBlock.w * 0.5;
       targetY = targetBlock.y + targetBlock.h * 0.5;
-      const variance = Math.max(8, 26 - currentStage * 0.7);
+      const variance = Math.max(6, 24 - currentStage * 0.7);
       targetX += (Math.random() - 0.5) * 2 * variance;
     }
 
@@ -1238,27 +1264,21 @@
     enemyRecoil = 11;
     playCannonLaunch();
 
-    const baseCount = currentStage >= 14 ? 2 : 1;
     const dmg = Math.round(18 + currentStage * 2.4);
     const volleyId = nextVolleyId++;
-    volleySpawnCounts.set(volleyId, baseCount);
+    volleySpawnCounts.set(volleyId, 1);
 
-    for (let i = 0; i < baseCount; i++) {
-      const spread = baseCount > 1 ? (i - (baseCount - 1) * 0.5) * 0.05 : 0;
-      const speed = Math.hypot(vx, vy);
-      const ang = enemyAimAngle + spread;
-      rockets.push({
-        owner: "enemy",
-        volleyId,
-        x: muzzleX,
-        y: muzzleY,
-        vx: Math.cos(ang) * speed,
-        vy: Math.sin(ang) * speed,
-        damage: dmg,
-        passedGates: new Set(),
-        smokeTimer: 0
-      });
-    }
+    rockets.push({
+      owner: "enemy",
+      volleyId,
+      x: muzzleX,
+      y: muzzleY,
+      vx,
+      vy,
+      damage: dmg,
+      passedGates: new Set(),
+      smokeTimer: 0
+    });
     spawnMuzzleParticles(muzzleX, muzzleY, enemyAimAngle);
   }
 
@@ -1409,6 +1429,65 @@
           isAdPaused = false;
         }
       );
+    });
+  }
+
+  const gameShell = document.getElementById("game-shell");
+  const homeBtn = document.getElementById("home-btn");
+  const homePlayBtn = document.getElementById("home-play-btn");
+  const homeUpgradesBtn = document.getElementById("home-upgrades-btn");
+  const homeStagesBtn = document.getElementById("home-stages-btn");
+  const homeCoinsAdBtn = document.getElementById("home-coins-ad-btn");
+  const homeProgressPill = document.getElementById("home-progress-pill");
+
+  function goToHome() {
+    createStage(currentStage);
+    state = "home";
+    battleStarted = false;
+    isDragging = false;
+    homeDemoTimer = 0.5;
+    if (!enemyShield) {
+      enemyShield = { x: 280, y: 382, w: 8, h: 166, hp: 9999, maxHp: 9999, hitFlash: 0 };
+    }
+    if (gameShell) gameShell.classList.add("is-home");
+    if (homeProgressPill) {
+      const theme = getStageTheme(currentStage);
+      homeProgressPill.textContent = `STAGE ${currentStage} • ${theme.fullName.toUpperCase()}`;
+    }
+    updateHUD();
+  }
+
+  if (homeBtn) {
+    homeBtn.addEventListener("click", goToHome);
+  }
+
+  if (homePlayBtn) {
+    homePlayBtn.addEventListener("click", () => {
+      ensureAudio();
+      createStage(currentStage);
+    });
+  }
+
+  if (homeUpgradesBtn) {
+    homeUpgradesBtn.addEventListener("click", () => {
+      renderUpgradeShop();
+      if (upgradeModal) upgradeModal.classList.add("visible");
+    });
+  }
+
+  if (homeStagesBtn) {
+    homeStagesBtn.addEventListener("click", () => {
+      renderStageSelectModal();
+      if (stageModal) stageModal.classList.add("visible");
+    });
+  }
+
+  if (homeCoinsAdBtn) {
+    homeCoinsAdBtn.addEventListener("click", () => {
+      showRewardedAd(() => {
+        saveCoins(totalCoins + 150);
+        showToast("+150 TapZone Coins!");
+      });
     });
   }
 
@@ -1803,7 +1882,7 @@
       gate.cooldown = gate.cooldownMax;
       gate.activeVolleyId = parentRocket.volleyId;
     }
-    playMultiplierChime(gate.mult);
+    if (!parentRocket.demo) playMultiplierChime(gate.mult);
 
     floatingTexts.push({
       x: gate.x + gate.w * 0.5,
@@ -1817,7 +1896,7 @@
     });
 
     // Precision x40 gate also deploys allied paratroopers onto the bridge
-    if (parentRocket.owner === "player" && gate.mult >= 40) {
+    if (parentRocket.owner === "player" && !parentRocket.demo && gate.mult >= 40) {
       for (let p = 0; p < 3; p++) {
         spawnSoldier("player", "vanguard", gate.x + 12 + p * 16, gate.y + gate.h * 0.5);
       }
@@ -1857,6 +1936,7 @@
 
       rockets.push({
         owner: parentRocket.owner,
+        demo: Boolean(parentRocket.demo),
         volleyId: parentRocket.volleyId,
         x: nx,
         y: ny,
@@ -2229,11 +2309,42 @@
       df.y = df.baseY + Math.sin(elapsed * df.speed + df.phase) * df.amp;
     }
 
+    if (state === "home") {
+      homeDemoTimer -= dt;
+      if (homeDemoTimer <= 0) {
+        homeDemoTimer = 2.2 + Math.random() * 0.9;
+        const angles = [-0.92, -1.04, -1.2];
+        const ang = angles[Math.floor(Math.random() * angles.length)];
+        aimAngle = ang;
+        playerRecoil = 9;
+        const mx = tankX + Math.cos(ang) * 30;
+        const my = TANK_Y + Math.sin(ang) * 30;
+        const vId = nextVolleyId++;
+        volleySpawnCounts.set(vId, 1);
+        rockets.push({
+          owner: "player",
+          demo: true,
+          volleyId: vId,
+          x: mx,
+          y: my,
+          vx: Math.cos(ang) * LAUNCH_SPEED,
+          vy: Math.sin(ang) * LAUNCH_SPEED,
+          damage: 0,
+          passedGates: new Set(),
+          smokeTimer: 0
+        });
+        spawnMuzzleParticles(mx, my, ang);
+      }
+    }
+
     // Real-time combat timers once battle starts
     if (state === "battle" && battleStarted) {
       enemySpawnTimer -= dt;
       if (enemySpawnTimer <= 0) {
-        const spawnInterval = Math.max(1.45, 3.6 - currentStage * 0.085);
+        const spawnInterval =
+          currentStage <= 5
+            ? Math.max(2.1, 3.2 - currentStage * 0.15)
+            : Math.max(1.05, 2.35 - (currentStage - 5) * 0.065);
         enemySpawnTimer = spawnInterval;
         const roll = Math.random();
         let kind = "raider";
@@ -2252,11 +2363,33 @@
         spawnSoldier("player", kind);
       }
 
-      enemyCannonTimer -= dt;
-      if (enemyCannonTimer <= 0) {
-        enemyCannonTimer = Math.max(2.9, 6.2 - currentStage * 0.12);
-        fireEnemyBallisticShot();
+      // Enemy Cannon Charge-Up (0.35s) & Multi-Burst Volley Queue
+      if (enemyBurstRemaining > 0) {
+        enemyCharge = 0;
+        enemyBurstDelay -= dt;
+        if (enemyBurstDelay <= 0) {
+          fireEnemyBallisticShot(enemyBurstSpeedMult);
+          enemyBurstRemaining -= 1;
+          enemyBurstDelay = enemyBurstSpacing;
+        }
+      } else {
+        enemyCannonTimer -= dt;
+        enemyCharge =
+          enemyCannonTimer <= 0.35 && enemyBlocks.length > 0
+            ? Math.min(1, (0.35 - Math.max(0, enemyCannonTimer)) / 0.35)
+            : 0;
+        if (enemyCannonTimer <= 0) {
+          enemyCannonTimer = getEnemyCannonInterval(currentStage);
+          const cfg = getEnemyBurstConfig(currentStage);
+          enemyBurstRemaining = cfg.count;
+          enemyBurstDelay = 0;
+          enemyBurstSpacing = cfg.spacing;
+          enemyBurstSpeedMult = cfg.speedMult;
+          enemyCharge = 0;
+        }
       }
+    } else {
+      enemyCharge = 0;
     }
 
     // Update rockets
@@ -2310,7 +2443,22 @@
       }
 
       let hit = false;
-      if (r.owner === "player") {
+      if (r.demo) {
+        if (
+          enemyShield &&
+          r.x >= enemyShield.x - 3 &&
+          r.x <= enemyShield.x + enemyShield.w + 4 &&
+          r.y >= enemyShield.y &&
+          r.y <= enemyShield.y + enemyShield.h
+        ) {
+          enemyShield.hitFlash = 0.1;
+          spawnDebris(r.x, r.y, "#38bdf8", 4, 85);
+          hit = true;
+        } else if (r.x >= 288 && r.y >= 410 && r.y <= DECK_Y) {
+          spawnDebris(r.x, r.y, "#ff7b00", 4, 85);
+          hit = true;
+        }
+      } else if (r.owner === "player") {
         // Enemy Holographic Energy Shield (Stages 4+)
         if (
           enemyShield &&
@@ -2944,6 +3092,19 @@
     ctx.fillRect(rx + 21, -7, 6, 14);
     ctx.fillStyle = "rgba(255,255,255,0.45)";
     ctx.fillRect(rx + 22, -5, 4, 4);
+
+    // 0.35s glowing red charge-up flash on Enemy Cannon before burst
+    if (isEnemy && enemyCharge > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.shadowColor = "#ef4444";
+      ctx.shadowBlur = 16 * enemyCharge;
+      ctx.fillStyle = `rgba(239, 68, 68, ${0.45 + 0.5 * enemyCharge})`;
+      ctx.beginPath();
+      ctx.arc(rx + 28, 0, 5 + 5 * enemyCharge, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
     ctx.restore();
 
     ctx.fillStyle = "#ffd166";
@@ -3356,6 +3517,6 @@
     requestAnimationFrame(loop);
   }
 
-  createStage(currentStage);
+  goToHome();
   requestAnimationFrame(loop);
 })();
