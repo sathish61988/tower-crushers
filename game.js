@@ -95,7 +95,21 @@
   });
   window.addEventListener("pagehide", cleanupPresence);
 
-  // Coin Management (localStorage + Firebase RTDB)
+  // Coin & Upgrade State (localStorage + Firebase RTDB)
+  const MAX_UPGRADE_LV = 10;
+  let fortLevel = parseInt(localStorage.getItem("tc_fort_level") || "1", 10);
+  if (Number.isNaN(fortLevel) || fortLevel < 1 || fortLevel > MAX_UPGRADE_LV) fortLevel = 1;
+
+  let tankLevel = parseInt(localStorage.getItem("tc_tank_level") || "1", 10);
+  if (Number.isNaN(tankLevel) || tankLevel < 1 || tankLevel > MAX_UPGRADE_LV) tankLevel = 1;
+
+  let bombLevel = parseInt(localStorage.getItem("tc_bomb_level") || "1", 10);
+  if (Number.isNaN(bombLevel) || bombLevel < 1 || bombLevel > MAX_UPGRADE_LV) bombLevel = 1;
+
+  function getUpgradeCost(level) {
+    return 45 * level;
+  }
+
   let totalCoins = parseInt(localStorage.getItem("tapzone_coins") || "0", 10);
   if (Number.isNaN(totalCoins) || totalCoins < 0) totalCoins = 0;
 
@@ -104,6 +118,14 @@
     if (el) el.textContent = String(totalCoins);
     const shopEl = document.getElementById("shop-coins-label");
     if (shopEl) shopEl.textContent = String(totalCoins);
+    const sBtn = document.getElementById("shop-btn");
+    if (sBtn) {
+      const canAfford =
+        (fortLevel < MAX_UPGRADE_LV && totalCoins >= getUpgradeCost(fortLevel)) ||
+        (tankLevel < MAX_UPGRADE_LV && totalCoins >= getUpgradeCost(tankLevel)) ||
+        (bombLevel < MAX_UPGRADE_LV && totalCoins >= getUpgradeCost(bombLevel));
+      sBtn.classList.toggle("has-upgrade", canAfford);
+    }
   }
 
   function saveCoins(newAmount) {
@@ -202,28 +224,12 @@
     const gain = ctx.createGain();
     osc.type = "triangle";
     osc.frequency.setValueAtTime(160, now);
-    osc.frequency.exponentialRampToValueAtTime(38, now + 0.24);
-    gain.gain.setValueAtTime(0.4, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+    osc.frequency.exponentialRampToValueAtTime(38, now + 0.22);
+    gain.gain.setValueAtTime(0.38, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
     osc.connect(gain).connect(ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.27);
-
-    const bufSize = Math.floor(ctx.sampleRate * 0.22);
-    const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufSize);
-    const noise = ctx.createBufferSource();
-    noise.buffer = buf;
-    const filter = ctx.createBiquadFilter();
-    filter.type = "bandpass";
-    filter.frequency.setValueAtTime(900, now);
-    filter.frequency.exponentialRampToValueAtTime(280, now + 0.22);
-    const nGain = ctx.createGain();
-    nGain.gain.setValueAtTime(0.24, now);
-    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-    noise.connect(filter).connect(nGain).connect(ctx.destination);
-    noise.start(now);
+    osc.stop(now + 0.25);
   }
 
   let lastChimeTime = 0;
@@ -234,18 +240,18 @@
     if (now - lastChimeTime < 0.07) return;
     lastChimeTime = now;
 
-    const baseFreq = mult >= 50 ? 660 : mult >= 20 ? 523.25 : 440;
+    const baseFreq = mult >= 40 ? 660 : mult >= 20 ? 523.25 : 440;
     [1, 1.25, 1.5].forEach((ratio, idx) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = "sine";
-      osc.frequency.setValueAtTime(baseFreq * ratio, now + idx * 0.035);
-      gain.gain.setValueAtTime(0.001, now + idx * 0.035);
-      gain.gain.linearRampToValueAtTime(0.15, now + idx * 0.035 + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.035 + 0.22);
+      osc.frequency.setValueAtTime(baseFreq * ratio, now + idx * 0.03);
+      gain.gain.setValueAtTime(0.001, now + idx * 0.03);
+      gain.gain.linearRampToValueAtTime(0.14, now + idx * 0.03 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.03 + 0.2);
       osc.connect(gain).connect(ctx.destination);
-      osc.start(now + idx * 0.035);
-      osc.stop(now + idx * 0.035 + 0.24);
+      osc.start(now + idx * 0.03);
+      osc.stop(now + idx * 0.03 + 0.22);
     });
   }
 
@@ -254,10 +260,10 @@
     const ctx = ensureAudio();
     if (!ctx) return;
     const now = ctx.currentTime;
-    if (!heavy && now - lastExplosionTime < 0.045) return;
+    if (!heavy && now - lastExplosionTime < 0.05) return;
     lastExplosionTime = now;
 
-    const dur = heavy ? 0.3 : 0.14;
+    const dur = heavy ? 0.28 : 0.12;
     const bufSize = Math.floor(ctx.sampleRate * dur);
     const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
     const data = buf.getChannelData(0);
@@ -272,19 +278,38 @@
     filter.frequency.setValueAtTime(heavy ? 480 : 720, now);
 
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(heavy ? 0.34 : 0.15, now);
+    gain.gain.setValueAtTime(heavy ? 0.32 : 0.14, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
 
     src.connect(filter).connect(gain).connect(ctx.destination);
     src.start(now);
   }
 
+  let lastClashTime = 0;
+  function playSwordClash() {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    if (now - lastClashTime < 0.12) return;
+    lastClashTime = now;
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "square";
+    osc.frequency.setValueAtTime(980 + Math.random() * 260, now);
+    osc.frequency.exponentialRampToValueAtTime(340, now + 0.07);
+    gain.gain.setValueAtTime(0.06, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.09);
+  }
+
   function playVictoryFanfare() {
     const ctx = ensureAudio();
     if (!ctx) return;
     const now = ctx.currentTime;
-    const notes = [523.25, 659.25, 783.99, 1046.5];
-    notes.forEach((freq, idx) => {
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
       const t = now + idx * 0.11;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -307,12 +332,12 @@
 
   const W = 420;
   const H = 760;
-  const GRAVITY = 285;
-  const LAUNCH_SPEED = 495;
+  const GRAVITY = 420;
+  const LAUNCH_SPEED = 415;
   const DECK_Y = 548;
   const TANK_Y = DECK_Y - 14;
-  const TANK_MIN_X = 24;
-  const TANK_MAX_X = 112;
+  const TANK_MIN_X = 94;
+  const TANK_MAX_X = 132;
   const ENEMY_CANNON_X = 382;
   const ENEMY_CANNON_Y = DECK_Y - 14;
   const MAX_STAGES = 25;
@@ -347,21 +372,90 @@
   }
 
   // =========================================================================
-  // 4. UPGRADES & PROGRESSION STATE
+  // 4. STAGE THEMES (5 Distinct Worlds across Stages 1-25) & UPGRADES
   // =========================================================================
-  const MAX_UPGRADE_LV = 10;
+  const THEMES = [
+    {
+      name: "Twilight",
+      fullName: "Twilight Canyon",
+      sky: ["#eb9ac9", "#a65eb9", "#461868", "#1f0836"],
+      mountain: "#532278",
+      cliff: "#160728",
+      deck: "#2b124c",
+      deckRim: "#6c35a6",
+      river: ["#b967ff", "#7b2cbf", "#240046"],
+      bridgeStone: "#4a3f5c",
+      bridgeWood: "#7f5539",
+      weather: "stars"
+    },
+    {
+      name: "Inferno",
+      fullName: "Volcanic Inferno",
+      sky: ["#ff9e00", "#e63946", "#6a040f", "#240006"],
+      mountain: "#4a0e0e",
+      cliff: "#1c0909",
+      deck: "#381410",
+      deckRim: "#f97316",
+      river: ["#ffbe0b", "#fb5607", "#9b2226"],
+      bridgeStone: "#44302b",
+      bridgeWood: "#6c341f",
+      weather: "embers"
+    },
+    {
+      name: "Glacier",
+      fullName: "Frozen Glacier",
+      sky: ["#e0f2fe", "#7dd3fc", "#0369a1", "#0c2d48"],
+      mountain: "#1e4e79",
+      cliff: "#0b2239",
+      deck: "#164e63",
+      deckRim: "#67e8f9",
+      river: ["#a5f3fc", "#0284c7", "#082f49"],
+      bridgeStone: "#335c7d",
+      bridgeWood: "#4f7cac",
+      weather: "snow"
+    },
+    {
+      name: "Storm",
+      fullName: "Storm Citadel",
+      sky: ["#64748b", "#334155", "#1e1b4b", "#090a1a"],
+      mountain: "#1e293b",
+      cliff: "#0f172a",
+      deck: "#1e293b",
+      deckRim: "#38bdf8",
+      river: ["#38bdf8", "#1d4ed8", "#0f172a"],
+      bridgeStone: "#334155",
+      bridgeWood: "#475569",
+      weather: "storm"
+    },
+    {
+      name: "Eclipse",
+      fullName: "Solar Eclipse",
+      sky: ["#fde68a", "#92400e", "#2e1065", "#090412"],
+      mountain: "#240a3d",
+      cliff: "#10041c",
+      deck: "#2d1600",
+      deckRim: "#fbbf24",
+      river: ["#fbbf24", "#b45309", "#1e0a00"],
+      bridgeStone: "#3b2c1a",
+      bridgeWood: "#78350f",
+      weather: "eclipse"
+    }
+  ];
 
-  let fortLevel = parseInt(localStorage.getItem("tc_fort_level") || "1", 10);
-  if (Number.isNaN(fortLevel) || fortLevel < 1 || fortLevel > MAX_UPGRADE_LV) fortLevel = 1;
-
-  let tankLevel = parseInt(localStorage.getItem("tc_tank_level") || "1", 10);
-  if (Number.isNaN(tankLevel) || tankLevel < 1 || tankLevel > MAX_UPGRADE_LV) tankLevel = 1;
+  function getStageTheme(stageNum) {
+    const idx = Math.min(4, Math.floor((stageNum - 1) / 5));
+    return THEMES[idx];
+  }
 
   let currentStage = parseInt(localStorage.getItem("tc_stage") || "1", 10);
   if (Number.isNaN(currentStage) || currentStage < 1 || currentStage > MAX_STAGES) currentStage = 1;
 
-  function getUpgradeCost(level) {
-    return 60 * level;
+  function getGrenadeSplashDamage() {
+    return Math.round(24 + (bombLevel - 1) * 7);
+  }
+
+  function getSiegeBombDamage() {
+    return Math.round(48 + (bombLevel - 1) * 14);
   }
 
   function getPlayerBaseRockets() {
@@ -369,70 +463,109 @@
   }
 
   function getPlayerRocketDamage() {
-    return Math.round(44 + (tankLevel - 1) * 14);
+    return Math.round(32 + (tankLevel - 1) * 9);
   }
 
   function getAimArcSteps() {
-    return 13 + tankLevel * 2;
+    return 34 + tankLevel * 2;
   }
 
   // =========================================================================
-  // 5. BATTLEFIELD STATE & STAGE GENERATOR
+  // 5. REAL-TIME BATTLEFIELD STATE
   // =========================================================================
-  let state = "aiming"; // "aiming" | "player_firing" | "enemy_aim" | "enemy_firing" | "victory" | "defeat"
+  let state = "ready"; // "ready" | "battle" | "victory" | "defeat"
+  let battleStarted = false;
   let isDragging = false;
-  let tankX = 46;
-  let moveDir = 0; // -1 left, 0 stop, 1 right
-  let aimAngle = -0.55;
+  let tankX = 42;
+  let moveDir = 0;
+  let aimAngle = -0.52;
+  let playerReloadTimer = 0;
+  const PLAYER_RELOAD_TIME = 0.95;
+
   let enemyAimAngle = -2.55;
-  let enemyTargetAngle = -2.55;
-  let enemySolvedVx = -220;
-  let enemySolvedVy = -220;
-  let enemyAimTimer = 0;
+  let enemyCannonTimer = 3.5;
+  let enemySpawnTimer = 1.6;
+  let playerSpawnTimer = 2.8;
+
   let playerRecoil = 0;
   let enemyRecoil = 0;
   let screenShake = 0;
+  let lightningFlash = 0;
   let elapsed = 0;
+  let windAccel = 0;
   let coinsAdUsed = false;
-  let boostAdUsed = false;
+  let repairAdUsed = false;
   let lastStageReward = 0;
 
   let gates = [];
+  let blockerPlate = null;
   let playerBlocks = [];
   let enemyBlocks = [];
   let defenders = [];
+  let soldiers = [];
+  let grenades = [];
   let rockets = [];
   let particles = [];
   let floatingTexts = [];
-  let stars = [];
+  let ambientParticles = [];
 
   let playerMaxFortHp = 1;
   let enemyMaxFortHp = 1;
+  let nextVolleyId = 1;
+  const volleySpawnCounts = new Map();
 
-  for (let i = 0; i < 36; i++) {
-    stars.push({
-      x: Math.random() * W,
-      y: 20 + Math.random() * 200,
-      r: 0.7 + Math.random() * 1.4,
-      phase: Math.random() * Math.PI * 2
-    });
+  function initAmbient(theme) {
+    ambientParticles = [];
+    for (let i = 0; i < 36; i++) {
+      ambientParticles.push({
+        x: Math.random() * W,
+        y: theme.weather === "embers" ? 400 + Math.random() * 340 : Math.random() * 480,
+        r: 0.9 + Math.random() * 1.8,
+        spd: 18 + Math.random() * 28,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
   }
 
   function buildPlayerFort() {
     playerBlocks = [];
-    const blockW = 26;
-    const blockH = 26;
-    const cols = fortLevel >= 5 ? 3 : 2;
-    const tiers = Math.min(5, 2 + Math.floor((fortLevel + 1) / 2));
-    const hpScale = 1 + (fortLevel - 1) * 0.25;
-    const startX = 64;
+
+    // Automatic stage-based fort growth + manual Fort Upgrade bonus
+    let cols = 2;
+    let tiers = 3;
+    let addTurrets = false;
+
+    if (currentStage <= 4) {
+      cols = 2;
+      tiers = 3 + (currentStage >= 3 ? 1 : 0); // 6-8 blocks
+    } else if (currentStage <= 9) {
+      cols = 2;
+      tiers = 5 + (currentStage >= 7 ? 1 : 0); // 10-12 taller wall blocks
+    } else if (currentStage <= 15) {
+      cols = 3;
+      tiers = 4; // 12 base + 2-3 turrets = 14-15+ blocks
+      addTurrets = true;
+    } else {
+      cols = 4;
+      tiers = 4 + (currentStage >= 21 ? 1 : 0); // 16-20 base + turrets = 18-22+ blocks
+      addTurrets = true;
+    }
+
+    // Manual Fort Upgrade adds extra rows/blocks and +22% HP per level
+    const bonusBlocks = Math.floor((fortLevel - 1) / 2);
+    const blockW = cols === 4 ? 19 : cols === 3 ? 23 : 26;
+    const blockH = 22;
+    const hpScale = (1 + (fortLevel - 1) * 0.22) * (1 + (currentStage - 1) * 0.08);
+    const startX = 10;
 
     for (let row = 0; row < tiers; row++) {
       const y = DECK_Y - (row + 1) * blockH;
       for (let col = 0; col < cols; col++) {
-        if (row === tiers - 1 && cols === 3 && col === 0 && fortLevel < 8) continue;
-        const isGold = row === 0 || (row + col) % 2 === 0;
-        const maxHp = Math.round((isGold ? 135 : 100) * hpScale);
+        const isSteel = currentStage >= 10 && (row === 0 || (row + col) % 2 === 0);
+        const isGold = !isSteel && (row === 0 || (row + col) % 2 === 0);
+        const kind = isSteel ? "steel" : isGold ? "gold" : "stone";
+        const baseHp = isSteel ? 175 : isGold ? 145 : 115;
+        const maxHp = Math.round(baseHp * hpScale);
         playerBlocks.push({
           x: startX + col * blockW,
           y,
@@ -440,77 +573,198 @@
           h: blockH - 2,
           hp: maxHp,
           maxHp,
-          kind: isGold ? "gold" : "stone",
+          kind,
           vy: 0,
           hitFlash: 0
         });
       }
     }
 
-    playerMaxFortHp = Math.max(1, playerBlocks.reduce((sum, b) => sum + b.maxHp, 0));
+    // Extra blocks from manual Fort Upgrade
+    for (let b = 0; b < bonusBlocks; b++) {
+      const col = b % cols;
+      const topInCol = playerBlocks
+        .filter((blk) => Math.abs(blk.x - (startX + col * blockW)) < 4)
+        .reduce((minY, blk) => Math.min(minY, blk.y), DECK_Y);
+      const maxHp = Math.round(160 * hpScale);
+      playerBlocks.push({
+        x: startX + col * blockW,
+        y: topInCol - blockH,
+        w: blockW - 2,
+        h: blockH - 2,
+        hp: maxHp,
+        maxHp,
+        kind: "steel",
+        vy: 0,
+        hitFlash: 0
+      });
+    }
+
+    // Mini defensive roof turrets for Stages 10+ (or Fort Lv 6+)
+    if (addTurrets || fortLevel >= 6) {
+      const topBlocks = playerBlocks.filter(
+        (b) => !playerBlocks.some((o) => o !== b && Math.abs(o.x - b.x) < 6 && o.y < b.y)
+      );
+      topBlocks.forEach((tb, idx) => {
+        if (idx % 2 === 0 || currentStage >= 16) {
+          const tHp = Math.round(110 * hpScale);
+          playerBlocks.push({
+            x: tb.x,
+            y: tb.y - 20,
+            w: tb.w,
+            h: 18,
+            hp: tHp,
+            maxHp: tHp,
+            kind: "turret",
+            vy: 0,
+            hitFlash: 0
+          });
+        }
+      });
+    }
+
+    playerMaxFortHp = Math.max(1, playerBlocks.reduce((s, b) => s + b.maxHp, 0));
   }
 
   function createStage(stageNum) {
-    state = "aiming";
+    state = "ready";
+    battleStarted = false;
     coinsAdUsed = false;
-    boostAdUsed = false;
+    repairAdUsed = false;
     rockets = [];
+    grenades = [];
     particles = [];
     floatingTexts = [];
+    soldiers = [];
     defenders = [];
+    volleySpawnCounts.clear();
+    nextVolleyId = 1;
+    playerReloadTimer = 0;
+    enemyCannonTimer = Math.max(3.2, 6.2 - stageNum * 0.11);
+    enemySpawnTimer = 1.2;
+    playerSpawnTimer = 2.4;
     playerRecoil = 0;
     enemyRecoil = 0;
     screenShake = 0;
-    tankX = 40;
-    aimAngle = -0.58;
+    lightningFlash = 0;
+    tankX = 108;
+    aimAngle = -0.98;
 
-    // Center canyon multiplier gates (x: 174..246)
-    const gateSpeedScale = 1 + (stageNum - 1) * 0.05;
-    const patterns = [
-      [20, 10, 50],
-      [10, 50, 20],
-      [30, 15, 50],
-      [20, 40, 10],
-      [50, 10, 25]
-    ];
-    const p = patterns[(stageNum - 1) % patterns.length];
-    const palette = [
-      { color: "#ffd166", glow: "#ffb703" },
-      { color: "#38bdf8", glow: "#0284c7" },
-      { color: "#4ade80", glow: "#16a34a" }
+    const theme = getStageTheme(stageNum);
+    initAmbient(theme);
+
+    // Wind challenge in Frozen Glacier (11-15), Storm Citadel (16-20), Solar Eclipse (21-25)
+    if (stageNum >= 11 && stageNum <= 15) {
+      windAccel = (stageNum % 2 === 0 ? 1 : -1) * (28 + (stageNum - 11) * 6);
+    } else if (stageNum >= 16) {
+      windAccel = (stageNum % 2 === 0 ? -1 : 1) * (22 + (stageNum - 16) * 4);
+    } else {
+      windAccel = 0;
+    }
+
+    // Multiplier gates spaced cleanly without overlap; x40 in reachable upper-arc zone
+    const gateSpeed = 1 + (stageNum - 1) * 0.04;
+    gates = [
+      {
+        id: "g_x10_1",
+        x: 158,
+        baseY: 432,
+        y: 432,
+        w: 48,
+        h: 54,
+        mult: 10,
+        color: "#38bdf8",
+        glow: "#0284c7",
+        amp: 8,
+        speed: 1.4 * gateSpeed,
+        phase: 0.3,
+        flash: 0,
+        cooldown: 0,
+        cooldownMax: 2.5,
+        activeVolleyId: null
+      },
+      {
+        id: "g_x10_2",
+        x: 222,
+        baseY: 450,
+        y: 450,
+        w: 48,
+        h: 54,
+        mult: 10,
+        color: "#38bdf8",
+        glow: "#0284c7",
+        amp: 9,
+        speed: 1.65 * gateSpeed,
+        phase: 2.1,
+        flash: 0,
+        cooldown: 0,
+        cooldownMax: 2.5,
+        activeVolleyId: null
+      },
+      {
+        id: "g_x20",
+        x: 192,
+        baseY: 374,
+        y: 374,
+        w: 50,
+        h: 52,
+        mult: 20,
+        color: "#ffd166",
+        glow: "#ffb703",
+        amp: 8,
+        speed: 1.55 * gateSpeed,
+        phase: 3.7,
+        flash: 0,
+        cooldown: 0,
+        cooldownMax: 2.5,
+        activeVolleyId: null
+      }
     ];
 
-    gates = [0, 1, 2].map((idx) => {
-      const mult = p[idx];
-      const pal = mult >= 40 ? palette[2] : mult >= 20 ? palette[0] : palette[1];
-      return {
-        id: `g_${idx}`,
-        x: 176,
-        baseY: 205 + idx * 134,
-        y: 205 + idx * 134,
-        w: Math.max(56, 68 - Math.floor(stageNum * 0.35)),
-        h: Math.max(64, 76 - Math.floor(stageNum * 0.4)),
-        mult,
-        color: pal.color,
-        glow: pal.glow,
-        amp: 16 + (stageNum % 3) * 5,
-        speed: (1.4 + idx * 0.25) * gateSpeedScale,
-        phase: idx * 2.1 + stageNum * 0.5,
-        flash: 0
+    // Reachable upper-arc "x40" gate in higher stages (Stages 6+), with slow timing blocker
+    if (stageNum >= 6) {
+      gates.push({
+        id: "g_x40",
+        x: 192,
+        baseY: 302,
+        y: 302,
+        w: 52,
+        h: 48,
+        mult: 40,
+        color: "#4ade80",
+        glow: "#16a34a",
+        amp: 8,
+        speed: 1.45 * gateSpeed,
+        phase: 5.0,
+        flash: 0,
+        cooldown: 0,
+        cooldownMax: 2.5,
+        activeVolleyId: null
+      });
+      blockerPlate = {
+        x: 172,
+        baseY: 304,
+        y: 304,
+        w: 10,
+        h: stageNum >= 16 ? 48 : 38,
+        amp: 34,
+        speed: stageNum >= 16 ? 1.35 : 0.95,
+        phase: 1.1
       };
-    });
+    } else {
+      blockerPlate = null;
+    }
 
-    // Left Player Fort
     buildPlayerFort();
 
     // Right Enemy Fort
     enemyBlocks = [];
     const eCols = stageNum <= 4 ? 3 : 4;
     const eBlockW = eCols === 4 ? 26 : 32;
-    const eBlockH = 28;
+    const eBlockH = 26;
     const eStartX = 290;
     const eTiers = Math.min(6, 3 + Math.floor((stageNum + 1) / 4));
-    const eHpScale = 1 + (stageNum - 1) * 0.26;
+    const eHpScale = 1 + (stageNum - 1) * 0.19;
 
     for (let row = 0; row < eTiers; row++) {
       const y = DECK_Y - (row + 1) * eBlockH;
@@ -518,8 +772,8 @@
         if (row >= eTiers - 1 && eCols === 4 && (col === 0 || col === 3) && stageNum % 2 === 0) {
           continue;
         }
-        const isSteel = row === 0 || (row + col) % 3 === 0;
-        const maxHp = Math.round((isSteel ? 145 : 105) * eHpScale);
+        const isSteel = stageNum >= 16 ? row < 2 || (row + col) % 2 === 0 : row === 0 || (row + col) % 3 === 0;
+        const maxHp = Math.round((isSteel ? 150 : 105) * eHpScale);
         enemyBlocks.push({
           x: eStartX + col * eBlockW,
           y,
@@ -534,18 +788,17 @@
       }
     }
 
-    // Enemy turret / pointed red roofs on top blocks
     const topEnemy = enemyBlocks.filter(
       (b) => !enemyBlocks.some((o) => o !== b && Math.abs(o.x - b.x) < 8 && o.y < b.y)
     );
     topEnemy.forEach((tb, idx) => {
       if (idx % 2 === 0 || stageNum >= 4) {
-        const roofHp = Math.round(85 * eHpScale);
+        const roofHp = Math.round(90 * eHpScale);
         enemyBlocks.push({
           x: tb.x,
-          y: tb.y - 24,
+          y: tb.y - 22,
           w: tb.w,
-          h: 22,
+          h: 20,
           hp: roofHp,
           maxHp: roofHp,
           kind: "turret",
@@ -555,7 +808,6 @@
       }
     });
 
-    // Armored Knight / Golem Defenders on enemy ledges
     const defCount = Math.min(3, 1 + Math.floor(stageNum / 4));
     const candidates = enemyBlocks.filter((b) => b.kind !== "turret");
     for (let i = 0; i < defCount && i < candidates.length; i++) {
@@ -563,9 +815,9 @@
       const defHp = Math.round(120 * eHpScale);
       defenders.push({
         x: host.x + host.w * 0.5,
-        y: host.y - 13,
+        y: host.y - 12,
         w: 18,
-        h: 24,
+        h: 22,
         hp: defHp,
         maxHp: defHp,
         type: (i + stageNum) % 2 === 0 ? "knight" : "golem",
@@ -586,8 +838,9 @@
   }
 
   function updateHUD() {
+    const theme = getStageTheme(currentStage);
     const stageEl = document.getElementById("stage-label");
-    if (stageEl) stageEl.textContent = `Stage ${currentStage} / ${MAX_STAGES}`;
+    if (stageEl) stageEl.textContent = `Stg ${currentStage} • ${theme.name}`;
 
     const pCurHp = playerBlocks.reduce((s, b) => s + Math.max(0, b.hp), 0);
     const eCurHp =
@@ -606,21 +859,33 @@
 
     const turnEl = document.getElementById("turn-pill");
     if (turnEl) {
-      turnEl.classList.remove("player", "enemy");
-      if (state === "aiming" || state === "player_firing") {
-        turnEl.textContent = state === "aiming" ? "YOUR TURN" : "FIRING!";
-        turnEl.classList.add("player");
-      } else if (state === "enemy_aim" || state === "enemy_firing") {
-        turnEl.textContent = "ENEMY TURN";
-        turnEl.classList.add("enemy");
+      turnEl.classList.remove("reloading");
+      if (state === "victory") {
+        turnEl.textContent = "VICTORY";
+      } else if (state === "defeat") {
+        turnEl.textContent = "DEFEAT";
+      } else if (playerReloadTimer > 0) {
+        turnEl.textContent = "RELOAD";
+        turnEl.classList.add("reloading");
       } else {
-        turnEl.textContent = state === "victory" ? "VICTORY" : "DEFEAT";
+        turnEl.textContent = "READY!";
+      }
+    }
+
+    const windEl = document.getElementById("wind-pill");
+    if (windEl) {
+      if (Math.abs(windAccel) > 1) {
+        windEl.classList.add("visible");
+        const dir = windAccel > 0 ? "►" : "◄";
+        windEl.textContent = `WIND: ${dir} ${Math.round(Math.abs(windAccel))}`;
+      } else {
+        windEl.classList.remove("visible");
       }
     }
   }
 
   // =========================================================================
-  // 6. TANK MOVEMENT & DRAG-TO-AIM INPUT
+  // 6. TANK MOVEMENT, DRAG-TO-AIM & REAL-TIME SOLDIER SPAWNING
   // =========================================================================
   const moveLeftBtn = document.getElementById("move-left-btn");
   const moveRightBtn = document.getElementById("move-right-btn");
@@ -646,18 +911,8 @@
     if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") moveDir = 1;
   });
   window.addEventListener("keyup", (e) => {
-    if (
-      (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") &&
-      moveDir === -1
-    ) {
-      moveDir = 0;
-    }
-    if (
-      (e.key === "ArrowRight" || e.key === "d" || e.key === "D") &&
-      moveDir === 1
-    ) {
-      moveDir = 0;
-    }
+    if ((e.key === "ArrowLeft" || e.key === "a" || e.key === "A") && moveDir === -1) moveDir = 0;
+    if ((e.key === "ArrowRight" || e.key === "d" || e.key === "D") && moveDir === 1) moveDir = 0;
   });
 
   function updateAimFromPointer(pt) {
@@ -669,13 +924,12 @@
     }
     if (dx < 20) dx = 20;
     let angle = Math.atan2(dy, dx);
-    // Upward parabolic arc range: -74 deg to -12 deg
-    angle = Math.max(-1.29, Math.min(-0.2, angle));
+    angle = Math.max(-1.32, Math.min(-0.18, angle));
     aimAngle = angle;
   }
 
   canvas.addEventListener("pointerdown", (e) => {
-    if (state !== "aiming") return;
+    if (state !== "ready" && state !== "battle") return;
     ensureAudio();
     isDragging = true;
     canvas.setPointerCapture(e.pointerId);
@@ -686,7 +940,7 @@
   });
 
   canvas.addEventListener("pointermove", (e) => {
-    if (!isDragging || state !== "aiming") return;
+    if (!isDragging) return;
     const pt = clientToLogical(e.clientX, e.clientY);
     updateAimFromPointer(pt);
   });
@@ -697,7 +951,7 @@
     try {
       canvas.releasePointerCapture(e.pointerId);
     } catch (_) {}
-    if (state === "aiming") {
+    if ((state === "ready" || state === "battle") && playerReloadTimer <= 0) {
       firePlayerVolley();
     }
   }
@@ -708,9 +962,13 @@
   });
 
   function firePlayerVolley() {
-    state = "player_firing";
+    if (!battleStarted) {
+      battleStarted = true;
+      state = "battle";
+    }
+    playerReloadTimer = PLAYER_RELOAD_TIME;
     playerRecoil = 11;
-    screenShake = 5;
+    screenShake = Math.min(10, screenShake + 4);
     updateHUD();
     playCannonLaunch();
 
@@ -718,12 +976,15 @@
     const dmg = getPlayerRocketDamage();
     const muzzleX = tankX + Math.cos(aimAngle) * 30;
     const muzzleY = TANK_Y + Math.sin(aimAngle) * 30;
+    const volleyId = nextVolleyId++;
+    volleySpawnCounts.set(volleyId, baseCount);
 
     for (let i = 0; i < baseCount; i++) {
       const spread = baseCount > 1 ? (i - (baseCount - 1) * 0.5) * 0.045 : 0;
       const ang = aimAngle + spread;
       rockets.push({
         owner: "player",
+        volleyId,
         x: muzzleX,
         y: muzzleY,
         vx: Math.cos(ang) * LAUNCH_SPEED,
@@ -737,91 +998,136 @@
     spawnMuzzleParticles(muzzleX, muzzleY, aimAngle);
   }
 
-  function startEnemyTurn() {
-    state = "enemy_aim";
-    enemyAimTimer = 0.72;
+  function fireEnemyBallisticShot() {
+    if (enemyBlocks.length === 0) return;
 
-    // Pick a surviving Player Fort block (or Player Tank as fallback)
+    // Prefer aiming through an active (non-cooling) center multiplier gate
+    const allowX20 = currentStage >= 11;
+    const activeGates = gates.filter(
+      (g) => g.cooldown <= 0 && (g.mult === 10 || (allowX20 && g.mult === 20))
+    );
+
     let targetX = tankX;
     let targetY = TANK_Y;
-    if (playerBlocks.length > 0) {
+    let T = 1.35 + Math.random() * 0.35;
+
+    if (activeGates.length > 0 && Math.random() < Math.min(0.85, 0.45 + currentStage * 0.02)) {
+      const chosenGate = activeGates[Math.floor(Math.random() * activeGates.length)];
+      targetX = chosenGate.x + chosenGate.w * 0.5;
+      targetY = chosenGate.y + chosenGate.h * 0.5;
+      // Time to reach gate so arc continues cleanly onto Player's left fort
+      T = 0.62 + Math.random() * 0.14;
+    } else if (playerBlocks.length > 0) {
       const targetBlock = playerBlocks[Math.floor(Math.random() * playerBlocks.length)];
       targetX = targetBlock.x + targetBlock.w * 0.5;
       targetY = targetBlock.y + targetBlock.h * 0.5;
+      const variance = Math.max(8, 26 - currentStage * 0.7);
+      targetX += (Math.random() - 0.5) * 2 * variance;
     }
 
-    // Stage-based variance: +-25px in Stage 1, tighter in later stages
-    const variance = Math.max(6, 26 - currentStage * 0.8);
-    targetX += (Math.random() - 0.5) * 2 * variance;
-
-    // Realistic flight duration T (1.35s - 1.75s, ~81-105 frames) to arc through center gates
-    const T = 1.35 + Math.random() * 0.4;
-
-    // Solve exact projectile equations iteratively with actual muzzle position
     let muzzleX = ENEMY_CANNON_X - 24;
     let muzzleY = ENEMY_CANNON_Y - 18;
     let vx = 0;
     let vy = 0;
+
     for (let iter = 0; iter < 2; iter++) {
       const dx = targetX - muzzleX;
       const dy = targetY - muzzleY;
-      vx = dx / T;
+      vx = (dx - 0.5 * windAccel * 0.5 * T * T) / T;
       vy = (dy - 0.5 * GRAVITY * T * T) / T;
       const ang = Math.atan2(vy, vx);
       muzzleX = ENEMY_CANNON_X + Math.cos(ang) * 30;
       muzzleY = ENEMY_CANNON_Y + Math.sin(ang) * 30;
     }
 
-    enemySolvedVx = vx;
-    enemySolvedVy = vy;
-    enemyTargetAngle = Math.atan2(vy, vx);
-    updateHUD();
-  }
-
-  function fireEnemyVolley() {
-    state = "enemy_firing";
+    enemyAimAngle = Math.atan2(vy, vx);
     enemyRecoil = 11;
-    screenShake = 5;
-    enemyAimAngle = enemyTargetAngle;
-    updateHUD();
     playCannonLaunch();
 
-    const count = 1 + Math.floor((currentStage - 1) / 8);
-    const dmg = Math.round(24 + currentStage * 3.5);
-    const muzzleX = ENEMY_CANNON_X + Math.cos(enemyAimAngle) * 30;
-    const muzzleY = ENEMY_CANNON_Y + Math.sin(enemyAimAngle) * 30;
-    const baseSpeed = Math.hypot(enemySolvedVx, enemySolvedVy);
+    const baseCount = currentStage >= 14 ? 2 : 1;
+    const dmg = Math.round(18 + currentStage * 2.4);
+    const volleyId = nextVolleyId++;
+    volleySpawnCounts.set(volleyId, baseCount);
 
-    for (let i = 0; i < count; i++) {
-      const spread = count > 1 ? (i - (count - 1) * 0.5) * 0.04 : 0;
+    for (let i = 0; i < baseCount; i++) {
+      const spread = baseCount > 1 ? (i - (baseCount - 1) * 0.5) * 0.05 : 0;
+      const speed = Math.hypot(vx, vy);
       const ang = enemyAimAngle + spread;
       rockets.push({
         owner: "enemy",
+        volleyId,
         x: muzzleX,
         y: muzzleY,
-        vx: Math.cos(ang) * baseSpeed,
-        vy: Math.sin(ang) * baseSpeed,
+        vx: Math.cos(ang) * speed,
+        vy: Math.sin(ang) * speed,
         damage: dmg,
         passedGates: new Set(),
         smokeTimer: 0
       });
     }
-
     spawnMuzzleParticles(muzzleX, muzzleY, enemyAimAngle);
   }
 
+  function spawnSoldier(side, kind, xPos, yPos) {
+    if (soldiers.length >= 46) return;
+    if (side === "player") {
+      const isHeavy = kind === "heavy_bomber";
+      const hp = Math.round((isHeavy ? 115 : 58) + (fortLevel - 1) * 16 + (bombLevel - 1) * 8);
+      const dmg = Math.round((isHeavy ? 26 : 15) + (fortLevel - 1) * 4 + (bombLevel - 1) * 3);
+      soldiers.push({
+        side: "player",
+        kind: kind || "vanguard",
+        x: xPos !== undefined ? xPos : 134,
+        y: yPos !== undefined ? yPos : DECK_Y,
+        vy: 0,
+        vx: (isHeavy ? 31 : 38) + Math.random() * 6,
+        hp,
+        maxHp: hp,
+        dmg,
+        atkTimer: 0,
+        grenadeCd: 0.4,
+        hasSiegeBomb: true,
+        hitFlash: 0,
+        parachute: yPos !== undefined && yPos < DECK_Y - 8
+      });
+    } else {
+      const hpScale = 1 + (currentStage - 1) * 0.16;
+      const stats =
+        kind === "knight"
+          ? { hp: 85, spd: 26, dmg: 16 }
+          : kind === "bomber"
+            ? { hp: 42, spd: 44, dmg: 52 }
+            : { hp: 45, spd: 40, dmg: 11 };
+      const maxHp = Math.round(stats.hp * hpScale);
+      soldiers.push({
+        side: "enemy",
+        kind,
+        x: xPos !== undefined ? xPos : 288,
+        y: DECK_Y,
+        vy: 0,
+        vx: -(stats.spd + Math.random() * 6),
+        hp: maxHp,
+        maxHp,
+        dmg: Math.round(stats.dmg * hpScale),
+        atkTimer: 0,
+        hitFlash: 0,
+        parachute: false
+      });
+    }
+  }
+
   function spawnMuzzleParticles(mx, my, angle) {
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 9; i++) {
       const ang = angle + (Math.random() - 0.5) * 0.65;
-      const spd = 40 + Math.random() * 105;
+      const spd = 40 + Math.random() * 100;
       particles.push({
         x: mx,
         y: my,
         vx: Math.cos(ang) * spd,
         vy: Math.sin(ang) * spd,
-        r: 4 + Math.random() * 5,
-        life: 0.35 + Math.random() * 0.25,
-        maxLife: 0.6,
+        r: 3.5 + Math.random() * 4.5,
+        life: 0.32 + Math.random() * 0.22,
+        maxLife: 0.54,
         color: i < 4 ? "#ffbe0b" : "#7a6f69"
       });
     }
@@ -836,7 +1142,7 @@
   const modalSub = document.getElementById("modal-sub");
   const modalReward = document.getElementById("modal-reward");
   const modalAdBtn = document.getElementById("modal-ad-btn");
-  const modalBoostAdBtn = document.getElementById("modal-boost-ad-btn");
+  const modalRepairAdBtn = document.getElementById("modal-repair-ad-btn");
   const modalUpgradeBtn = document.getElementById("modal-upgrade-btn");
   const modalNextBtn = document.getElementById("modal-next-btn");
   const modalRetryBtn = document.getElementById("modal-retry-btn");
@@ -850,6 +1156,11 @@
   const tankUpgTitle = document.getElementById("tank-upg-title");
   const tankUpgDesc = document.getElementById("tank-upg-desc");
   const tankUpgBtn = document.getElementById("tank-upg-btn");
+  const bombUpgTitle = document.getElementById("bomb-upg-title");
+  const bombUpgDesc = document.getElementById("bomb-upg-desc");
+  const bombUpgBtn = document.getElementById("bomb-upg-btn");
+  const shopFreeUpgAdBtn = document.getElementById("shop-free-upg-ad-btn");
+  const shopSquadAdBtn = document.getElementById("shop-squad-ad-btn");
 
   function hideModals() {
     if (overlayModal) overlayModal.classList.remove("visible");
@@ -860,13 +1171,14 @@
     renderCoins();
     const fCost = getUpgradeCost(fortLevel);
     const tCost = getUpgradeCost(tankLevel);
+    const bCost = getUpgradeCost(bombLevel);
 
     if (fortUpgTitle) fortUpgTitle.textContent = `Fort Upgrade (Lv ${fortLevel}/${MAX_UPGRADE_LV})`;
     if (fortUpgDesc) {
       fortUpgDesc.textContent =
         fortLevel >= MAX_UPGRADE_LV
-          ? "Max level! Maximum blocks & armor."
-          : `Next: More defensive blocks & +25% HP`;
+          ? "Max level! 16 Reinforced Fort Blocks."
+          : "+25% Fort HP & extra defensive blocks (up to 16)";
     }
     if (fortUpgBtn) {
       fortUpgBtn.textContent = fortLevel >= MAX_UPGRADE_LV ? "MAX" : `🪙 ${fCost}`;
@@ -883,6 +1195,24 @@
     if (tankUpgBtn) {
       tankUpgBtn.textContent = tankLevel >= MAX_UPGRADE_LV ? "MAX" : `🪙 ${tCost}`;
       tankUpgBtn.disabled = tankLevel >= MAX_UPGRADE_LV || totalCoins < tCost;
+    }
+
+    if (bombUpgTitle) bombUpgTitle.textContent = `Bomb Squad (Lv ${bombLevel}/${MAX_UPGRADE_LV})`;
+    if (bombUpgDesc) {
+      bombUpgDesc.textContent =
+        bombLevel >= MAX_UPGRADE_LV
+          ? `Max! Heavy Bombers, ${getSiegeBombDamage()} siege splash`
+          : `Grenade ${getGrenadeSplashDamage()} / Siege ${getSiegeBombDamage()} splash${bombLevel >= 4 ? " (Heavy)" : ""}`;
+    }
+    if (bombUpgBtn) {
+      bombUpgBtn.textContent = bombLevel >= MAX_UPGRADE_LV ? "MAX" : `🪙 ${bCost}`;
+      bombUpgBtn.disabled = bombLevel >= MAX_UPGRADE_LV || totalCoins < bCost;
+    }
+
+    if (shopFreeUpgAdBtn) {
+      const allMax = fortLevel >= MAX_UPGRADE_LV && tankLevel >= MAX_UPGRADE_LV && bombLevel >= MAX_UPGRADE_LV;
+      shopFreeUpgAdBtn.disabled = allMax;
+      shopFreeUpgAdBtn.textContent = allMax ? "All Upgrades Maxed" : "📺 Free +1 Upgrade (Watch Ad)";
     }
   }
 
@@ -913,12 +1243,12 @@
       saveCoins(totalCoins - cost);
       fortLevel += 1;
       localStorage.setItem("tc_fort_level", String(fortLevel));
-      if (state === "aiming") {
+      if (!battleStarted) {
         buildPlayerFort();
         updateHUD();
       }
       renderUpgradeShop();
-      showToast(`Fort upgraded to Level ${fortLevel}!`);
+      showToast(`Fort & Soldiers Lv ${fortLevel}!`);
     });
   }
 
@@ -930,14 +1260,71 @@
       tankLevel += 1;
       localStorage.setItem("tc_tank_level", String(tankLevel));
       renderUpgradeShop();
-      showToast(`Tank upgraded to Level ${tankLevel}!`);
+      showToast(`Tank Power Lv ${tankLevel}!`);
+    });
+  }
+
+  if (bombUpgBtn) {
+    bombUpgBtn.addEventListener("click", () => {
+      const cost = getUpgradeCost(bombLevel);
+      if (bombLevel >= MAX_UPGRADE_LV || totalCoins < cost) return;
+      saveCoins(totalCoins - cost);
+      bombLevel += 1;
+      localStorage.setItem("tc_bomb_level", String(bombLevel));
+      renderUpgradeShop();
+      showToast(bombLevel === 4 ? "Heavy Bombers Unlocked!" : `Bomb Squad Lv ${bombLevel}!`);
+    });
+  }
+
+  if (shopFreeUpgAdBtn) {
+    shopFreeUpgAdBtn.addEventListener("click", () => {
+      showRewardedAd(() => {
+        // Alternate / pick lowest upgrade among Tank, Bomb Squad, Fort
+        if (tankLevel <= bombLevel && tankLevel <= fortLevel && tankLevel < MAX_UPGRADE_LV) {
+          tankLevel += 1;
+          localStorage.setItem("tc_tank_level", String(tankLevel));
+          showToast(`Free Upgrade: Tank Lv ${tankLevel}!`);
+        } else if (bombLevel <= fortLevel && bombLevel < MAX_UPGRADE_LV) {
+          bombLevel += 1;
+          localStorage.setItem("tc_bomb_level", String(bombLevel));
+          showToast(`Free Upgrade: Bomb Squad Lv ${bombLevel}!`);
+        } else if (fortLevel < MAX_UPGRADE_LV) {
+          fortLevel += 1;
+          localStorage.setItem("tc_fort_level", String(fortLevel));
+          if (!battleStarted) {
+            buildPlayerFort();
+            updateHUD();
+          }
+          showToast(`Free Upgrade: Fort Lv ${fortLevel}!`);
+        } else {
+          saveCoins(totalCoins + 100);
+          showToast("+100 Bonus Coins!");
+        }
+        renderUpgradeShop();
+      });
+    });
+  }
+
+  if (shopSquadAdBtn) {
+    shopSquadAdBtn.addEventListener("click", () => {
+      showRewardedAd(() => {
+        if (!battleStarted) {
+          battleStarted = true;
+          state = "battle";
+        }
+        for (let i = 0; i < 5; i++) {
+          spawnSoldier("player", "heavy_bomber", 128 + i * 16);
+        }
+        if (upgradeModal) upgradeModal.classList.remove("visible");
+        showToast("5 Heavy Bomb Soldiers Deployed!");
+      });
     });
   }
 
   function showVictoryModal() {
     state = "victory";
     updateHUD();
-    lastStageReward = 55 + currentStage * 15;
+    lastStageReward = 65 + currentStage * 20;
     saveCoins(totalCoins + lastStageReward);
     playVictoryFanfare();
 
@@ -948,8 +1335,8 @@
     }
 
     if (modalBadge) modalBadge.textContent = `Stage ${currentStage} Victory`;
-    if (modalTitle) modalTitle.textContent = currentStage >= MAX_STAGES ? "All Forts Conquered!" : "Enemy Fort Crushed!";
-    if (modalSub) modalSub.textContent = "Your fort held strong! Upgrade your army or advance.";
+    if (modalTitle) modalTitle.textContent = currentStage >= MAX_STAGES ? "All Realms Conquered!" : "Enemy Fort Crushed!";
+    if (modalSub) modalSub.textContent = "Your Bomb Squad and artillery overwhelmed the enemy!";
     if (modalReward) {
       modalReward.style.display = "inline-flex";
       modalReward.textContent = `🪙 +${lastStageReward} Coins`;
@@ -959,10 +1346,8 @@
       modalAdBtn.disabled = coinsAdUsed;
       modalAdBtn.textContent = coinsAdUsed ? "✓ 2x Coins Claimed" : "📺 2x Coins (Watch Ad)";
     }
-    if (modalBoostAdBtn) {
-      modalBoostAdBtn.style.display = "block";
-      modalBoostAdBtn.disabled = boostAdUsed;
-      modalBoostAdBtn.textContent = boostAdUsed ? "✓ Upgrade Boost Applied" : "📺 Free Upgrade Boost (Ad)";
+    if (modalRepairAdBtn) {
+      modalRepairAdBtn.style.display = "none";
     }
     if (modalNextBtn) {
       modalNextBtn.style.display = "block";
@@ -977,13 +1362,15 @@
     updateHUD();
     if (modalBadge) modalBadge.textContent = `Stage ${currentStage} Defeat`;
     if (modalTitle) modalTitle.textContent = "Your Fort Fell!";
-    if (modalSub) modalSub.textContent = "Upgrade your Fort & Tank, then strike back!";
+    if (modalSub) modalSub.textContent = "Repair your Fort with an ad or upgrade your army!";
     if (modalReward) modalReward.style.display = "none";
     if (modalAdBtn) modalAdBtn.style.display = "none";
-    if (modalBoostAdBtn) {
-      modalBoostAdBtn.style.display = "block";
-      modalBoostAdBtn.disabled = boostAdUsed;
-      modalBoostAdBtn.textContent = boostAdUsed ? "✓ Upgrade Boost Applied" : "📺 Free Upgrade Boost (Ad)";
+    if (modalRepairAdBtn) {
+      modalRepairAdBtn.style.display = "block";
+      modalRepairAdBtn.disabled = repairAdUsed;
+      modalRepairAdBtn.textContent = repairAdUsed
+        ? "Repair Already Used"
+        : "📺 Repair Fort & Continue (Watch Ad)";
     }
     if (modalNextBtn) modalNextBtn.style.display = "none";
     if (modalRetryBtn) modalRetryBtn.style.display = "block";
@@ -1004,25 +1391,27 @@
     });
   }
 
-  if (modalBoostAdBtn) {
-    modalBoostAdBtn.addEventListener("click", () => {
-      if (boostAdUsed || (state !== "victory" && state !== "defeat")) return;
+  if (modalRepairAdBtn) {
+    modalRepairAdBtn.addEventListener("click", () => {
+      if (repairAdUsed || state !== "defeat") return;
       showRewardedAd(() => {
-        boostAdUsed = true;
-        if (tankLevel <= fortLevel && tankLevel < MAX_UPGRADE_LV) {
-          tankLevel += 1;
-          localStorage.setItem("tc_tank_level", String(tankLevel));
-          showToast(`Free Boost: Tank Lv ${tankLevel}!`);
-        } else if (fortLevel < MAX_UPGRADE_LV) {
-          fortLevel += 1;
-          localStorage.setItem("tc_fort_level", String(fortLevel));
-          showToast(`Free Boost: Fort Lv ${fortLevel}!`);
-        } else {
-          saveCoins(totalCoins + 120);
-          showToast("Max Upgrades! +120 Bonus Coins!");
+        repairAdUsed = true;
+        buildPlayerFort();
+        // Restore ~60% of fort blocks
+        const keepCount = Math.max(2, Math.ceil(playerBlocks.length * 0.6));
+        playerBlocks = playerBlocks.slice(0, keepCount);
+        for (const b of playerBlocks) b.hp = b.maxHp;
+        // Clear any enemy soldiers directly inside player fort
+        soldiers = soldiers.filter((s) => !(s.side === "enemy" && s.x < 130));
+        // Spawn counter-bomb wave
+        for (let i = 0; i < 4; i++) {
+          spawnSoldier("player", "heavy_bomber", 128 + i * 16);
         }
-        modalBoostAdBtn.disabled = true;
-        modalBoostAdBtn.textContent = "✓ Upgrade Boost Applied";
+        state = "battle";
+        battleStarted = true;
+        hideModals();
+        updateHUD();
+        showToast("Fort Repaired (60%) + Bomb Squad Deployed!");
       });
     });
   }
@@ -1042,12 +1431,17 @@
   }
 
   // =========================================================================
-  // 8. PHYSICS & COMBAT SIMULATION
+  // 8. PHYSICS, MULTIPLIER GATES & REAL-TIME SOLDIER COMBAT
   // =========================================================================
-  const MAX_ACTIVE_ROCKETS = 220;
+  const MAX_ACTIVE_ROCKETS = 210;
+  const MAX_PLAYER_VOLLEY_ROCKETS = 24;
 
   function spawnGateSwarm(parentRocket, gate) {
     gate.flash = 1.0;
+    if (gate.cooldown <= 0) {
+      gate.cooldown = gate.cooldownMax;
+      gate.activeVolleyId = parentRocket.volleyId;
+    }
     playMultiplierChime(gate.mult);
 
     floatingTexts.push({
@@ -1061,21 +1455,37 @@
       scale: 1.2
     });
 
-    // Enemy counter-rockets cap their visual/damage swarm so battles stay fair & balanced
-    const effectiveMult = parentRocket.owner === "enemy" ? Math.min(gate.mult, 6) : gate.mult;
-    const availableSlots = Math.max(0, MAX_ACTIVE_ROCKETS - rockets.length);
-    const spawnExtra = Math.min(effectiveMult - 1, availableSlots);
-    const totalRepresented = 1 + spawnExtra;
-    const damageScale = effectiveMult / totalRepresented;
+    // Precision x40 gate also deploys allied paratroopers onto the bridge
+    if (parentRocket.owner === "player" && gate.mult >= 40) {
+      for (let p = 0; p < 3; p++) {
+        spawnSoldier("player", "vanguard", gate.x + 12 + p * 16, gate.y + gate.h * 0.5);
+      }
+    }
 
-    parentRocket.damage *= damageScale;
+    const volleyCap =
+      parentRocket.owner === "enemy"
+        ? Math.min(18, 4 + Math.floor(currentStage * 0.6))
+        : MAX_PLAYER_VOLLEY_ROCKETS;
+
+    const currentVolleyCount = volleySpawnCounts.get(parentRocket.volleyId) || 1;
+    const remainingBudget = Math.max(0, volleyCap - currentVolleyCount);
+    const desiredExtra = gate.mult - 1;
+    const availableSlots = Math.max(0, MAX_ACTIVE_ROCKETS - rockets.length);
+    const spawnExtra = Math.min(desiredExtra, remainingBudget, availableSlots);
+
+    volleySpawnCounts.set(parentRocket.volleyId, currentVolleyCount + spawnExtra);
+
+    // Balanced per-rocket damage scaling so dual-gate swarms deal ~35-45% fort HP
+    if (spawnExtra > 0) {
+      parentRocket.damage = Math.max(8, Math.round(parentRocket.damage * 0.72));
+    }
 
     const baseSpeed = Math.hypot(parentRocket.vx, parentRocket.vy);
     const baseAngle = Math.atan2(parentRocket.vy, parentRocket.vx);
 
     for (let i = 0; i < spawnExtra; i++) {
       const frac = spawnExtra > 1 ? i / (spawnExtra - 1) - 0.5 : 0;
-      const spreadAngle = baseAngle + frac * 0.32 + (Math.random() - 0.5) * 0.06;
+      const spreadAngle = baseAngle + frac * 0.3 + (Math.random() - 0.5) * 0.06;
       const speedJitter = baseSpeed * (0.93 + Math.random() * 0.14);
       const offsetAlong = (Math.random() - 0.5) * 16;
       const offsetPerp = frac * 22;
@@ -1086,6 +1496,7 @@
 
       rockets.push({
         owner: parentRocket.owner,
+        volleyId: parentRocket.volleyId,
         x: nx,
         y: ny,
         vx: Math.cos(spreadAngle) * speedJitter,
@@ -1106,9 +1517,9 @@
         y,
         vx: Math.cos(ang) * spd,
         vy: Math.sin(ang) * spd - 40,
-        r: 2.5 + Math.random() * 4.5,
-        life: 0.38 + Math.random() * 0.42,
-        maxLife: 0.8,
+        r: 2.5 + Math.random() * 4.2,
+        life: 0.36 + Math.random() * 0.4,
+        maxLife: 0.76,
         color,
         gravity: 260
       });
@@ -1119,7 +1530,7 @@
     const actualDmg = Math.max(1, Math.round(dmg));
     target.hp -= actualDmg;
     target.hitFlash = 0.14;
-    screenShake = Math.min(13, screenShake + (isDefender ? 3.5 : 2));
+    screenShake = Math.min(12, screenShake + (isDefender ? 3 : 1.8));
     playStoneExplosion(target.hp <= 0);
 
     floatingTexts.push({
@@ -1128,13 +1539,13 @@
       vy: -46,
       text: `-${actualDmg}`,
       color: "#ff3b30",
-      life: 0.7,
-      maxLife: 0.7,
-      scale: 0.95
+      life: 0.65,
+      maxLife: 0.65,
+      scale: 0.92
     });
 
-    spawnDebris(hitX, hitY, "#8d8682", 4, 100);
-    spawnDebris(hitX, hitY, "#ff7b00", 2, 70);
+    spawnDebris(hitX, hitY, "#8d8682", 3, 95);
+    spawnDebris(hitX, hitY, "#ff7b00", 2, 65);
 
     if (target.hp <= 0) {
       const debrisColor = isDefender
@@ -1148,8 +1559,8 @@
         target.x + (isDefender ? 0 : target.w * 0.5),
         target.y + (isDefender ? 0 : target.h * 0.5),
         debrisColor,
-        10,
-        165
+        9,
+        155
       );
     }
   }
@@ -1181,47 +1592,263 @@
     for (let i = blockList.length - 1; i >= 0; i--) {
       if (blockList[i].hp <= 0) {
         const b = blockList[i];
-        spawnDebris(b.x + b.w * 0.5, b.y + b.h * 0.5, "#7d7772", 7, 120);
+        spawnDebris(b.x + b.w * 0.5, b.y + b.h * 0.5, "#7d7772", 6, 120);
         blockList.splice(i, 1);
       }
     }
   }
 
-  function update(dt) {
-    elapsed += dt;
-    if (playerRecoil > 0) playerRecoil = Math.max(0, playerRecoil - dt * 36);
-    if (enemyRecoil > 0) enemyRecoil = Math.max(0, enemyRecoil - dt * 36);
-    if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 28);
+  function updateSoldiers(dt) {
+    let hudDirty = false;
 
-    // Move Player Tank on left fort deck during aiming
-    if (state === "aiming" && moveDir !== 0) {
-      tankX = Math.max(TANK_MIN_X, Math.min(TANK_MAX_X, tankX + moveDir * 78 * dt));
-    }
+    for (let i = soldiers.length - 1; i >= 0; i--) {
+      const s = soldiers[i];
+      if (s.hitFlash > 0) s.hitFlash = Math.max(0, s.hitFlash - dt);
+      if (s.atkTimer > 0) s.atkTimer = Math.max(0, s.atkTimer - dt);
+      if (s.grenadeCd > 0) s.grenadeCd = Math.max(0, s.grenadeCd - dt);
 
-    // Enemy aim telegraph
-    if (state === "enemy_aim") {
-      enemyAimAngle += (enemyTargetAngle - enemyAimAngle) * Math.min(1, dt * 6);
-      enemyAimTimer -= dt;
-      if (enemyAimTimer <= 0) {
-        fireEnemyVolley();
+      // Paratrooper descent onto bridge
+      if (s.parachute) {
+        s.y += 95 * dt;
+        if (s.y >= DECK_Y) {
+          s.y = DECK_Y;
+          s.parachute = false;
+        }
+        continue;
+      }
+
+      // Player soldier tosses short-range grenade when approaching enemy soldiers
+      if (s.side === "player" && s.grenadeCd <= 0) {
+        const approachingFoe = soldiers.find(
+          (o) => o.side === "enemy" && !o.parachute && o.x > s.x && o.x - s.x < 46
+        );
+        if (approachingFoe) {
+          s.grenadeCd = 2.4;
+          grenades.push({
+            x: s.x + 6,
+            y: s.y - 14,
+            vx: 88,
+            vy: -125,
+            dmg: getGrenadeSplashDamage(),
+            radius: 28,
+            kind: "grenade"
+          });
+        }
+      }
+
+      // Find nearest opposing soldier in melee range
+      let foe = null;
+      let foeDist = 999;
+      for (const other of soldiers) {
+        if (other.side === s.side || other.parachute) continue;
+        const d = Math.abs(other.x - s.x);
+        if (d < 16 && d < foeDist) {
+          foe = other;
+          foeDist = d;
+        }
+      }
+
+      if (foe) {
+        if (s.atkTimer <= 0) {
+          s.atkTimer = 0.55;
+          foe.hp -= s.dmg;
+          foe.hitFlash = 0.12;
+          foe.x += (s.side === "player" ? 1 : -1) * 5;
+          playSwordClash();
+          spawnDebris((s.x + foe.x) * 0.5, s.y - 10, "#fde047", 3, 60);
+        }
+      } else if (s.side === "enemy" && s.x <= 86 && playerBlocks.length > 0) {
+        // Enemy soldier slashing Player Fort!
+        if (s.kind === "bomber") {
+          const target = playerBlocks[0];
+          damageTarget(target, s.dmg, s.x, DECK_Y - 12, false);
+          if (target.hp <= 0) playerBlocks.shift();
+          s.hp = 0;
+          hudDirty = true;
+        } else if (s.atkTimer <= 0) {
+          s.atkTimer = 0.75;
+          const target = playerBlocks[playerBlocks.length - 1];
+          damageTarget(target, s.dmg, s.x - 6, DECK_Y - 12, false);
+          if (target.hp <= 0) playerBlocks.pop();
+          hudDirty = true;
+        }
+      } else if (s.side === "player" && s.x >= 282 && enemyBlocks.length > 0) {
+        // Player soldier plants/throws heavy Siege Bomb on Enemy Fort!
+        if (s.hasSiegeBomb) {
+          s.hasSiegeBomb = false;
+          const siegeDmg = getSiegeBombDamage() * (s.kind === "heavy_bomber" ? 1.45 : 1);
+          const boomX = s.x + 12;
+          const boomY = DECK_Y - 14;
+          const radius = s.kind === "heavy_bomber" ? 48 : 38;
+          spawnDebris(boomX, boomY, "#ff7b00", 12, 160);
+          spawnDebris(boomX, boomY, "#fde047", 6, 120);
+          playStoneExplosion(true);
+          screenShake = Math.min(14, screenShake + 5);
+          for (let bIdx = enemyBlocks.length - 1; bIdx >= 0; bIdx--) {
+            const b = enemyBlocks[bIdx];
+            const bx = b.x + b.w * 0.5;
+            const by = b.y + b.h * 0.5;
+            if (Math.hypot(bx - boomX, by - boomY) <= radius) {
+              damageTarget(b, siegeDmg, bx, by, false);
+              if (b.hp <= 0) enemyBlocks.splice(bIdx, 1);
+            }
+          }
+          if (s.kind === "heavy_bomber") s.hp = 0;
+          hudDirty = true;
+        } else if (s.atkTimer <= 0) {
+          s.atkTimer = 0.72;
+          const target = enemyBlocks[0];
+          damageTarget(target, s.dmg, s.x + 6, DECK_Y - 12, false);
+          if (target.hp <= 0) enemyBlocks.shift();
+          hudDirty = true;
+        }
+      } else {
+        s.x += s.vx * dt;
+      }
+
+      if (s.hp <= 0 || s.x < 10 || s.x > W - 10) {
+        if (s.hp <= 0) {
+          spawnDebris(s.x, s.y - 10, s.side === "player" ? "#38bdf8" : "#ef4444", 6, 90);
+        }
+        soldiers.splice(i, 1);
       }
     }
 
-    // Oscillate center canyon multiplier gates
+    // Update thrown grenades
+    for (let i = grenades.length - 1; i >= 0; i--) {
+      const gr = grenades[i];
+      gr.vy += GRAVITY * dt;
+      gr.x += gr.vx * dt;
+      gr.y += gr.vy * dt;
+
+      let detonate = gr.y >= DECK_Y;
+      if (!detonate) {
+        for (const o of soldiers) {
+          if (o.side === "enemy" && Math.abs(o.x - gr.x) < 12 && Math.abs(o.y - 10 - gr.y) < 14) {
+            detonate = true;
+            break;
+          }
+        }
+      }
+
+      if (detonate) {
+        spawnDebris(gr.x, Math.min(DECK_Y, gr.y) - 4, "#fb923c", 8, 120);
+        playStoneExplosion(false);
+        for (let j = soldiers.length - 1; j >= 0; j--) {
+          const o = soldiers[j];
+          if (o.side === "enemy" && Math.abs(o.x - gr.x) <= gr.radius) {
+            o.hp -= gr.dmg;
+            o.hitFlash = 0.14;
+            if (o.hp <= 0) {
+              spawnDebris(o.x, o.y - 10, "#ef4444", 5, 85);
+              soldiers.splice(j, 1);
+            }
+          }
+        }
+        grenades.splice(i, 1);
+      }
+    }
+
+    return hudDirty;
+  }
+
+  function update(dt) {
+    elapsed += dt;
+    const theme = getStageTheme(currentStage);
+
+    if (playerRecoil > 0) playerRecoil = Math.max(0, playerRecoil - dt * 36);
+    if (enemyRecoil > 0) enemyRecoil = Math.max(0, enemyRecoil - dt * 36);
+    if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 28);
+    if (lightningFlash > 0) lightningFlash = Math.max(0, lightningFlash - dt * 3.5);
+
+    if (theme.weather === "storm" && Math.random() < 0.008) {
+      lightningFlash = 0.75;
+    }
+
+    // Update ambient weather
+    for (const a of ambientParticles) {
+      if (theme.weather === "embers") {
+        a.y -= a.spd * dt;
+        a.x += Math.sin(elapsed * 2 + a.phase) * 14 * dt;
+        if (a.y < 120) {
+          a.y = 660;
+          a.x = Math.random() * W;
+        }
+      } else if (theme.weather === "snow") {
+        a.y += a.spd * dt;
+        a.x += (windAccel * 0.45 + Math.sin(elapsed * 2 + a.phase) * 14) * dt;
+        if (a.y > 650) {
+          a.y = -10;
+          a.x = Math.random() * W;
+        }
+        if (a.x < 0) a.x = W;
+        if (a.x > W) a.x = 0;
+      }
+    }
+
+    // Move Player Tank
+    if ((state === "ready" || state === "battle") && moveDir !== 0) {
+      tankX = Math.max(TANK_MIN_X, Math.min(TANK_MAX_X, tankX + moveDir * 82 * dt));
+    }
+
+    // Reload timer
+    let hudDirty = false;
+    if (playerReloadTimer > 0) {
+      playerReloadTimer = Math.max(0, playerReloadTimer - dt);
+      if (playerReloadTimer === 0) hudDirty = true;
+    }
+
+    // Oscillate gates, update 2.5s cooldown & moving blocker plate
     for (const g of gates) {
       g.y = g.baseY + Math.sin(elapsed * g.speed + g.phase) * g.amp;
       if (g.flash > 0) g.flash = Math.max(0, g.flash - dt * 3.5);
+      if (g.cooldown > 0) {
+        g.cooldown = Math.max(0, g.cooldown - dt);
+        if (g.cooldown <= 0) g.activeVolleyId = null;
+      }
+    }
+    if (blockerPlate) {
+      blockerPlate.y = blockerPlate.baseY + Math.sin(elapsed * blockerPlate.speed + blockerPlate.phase) * blockerPlate.amp;
+    }
+
+    // Real-time combat timers once battle starts
+    if (state === "battle" && battleStarted) {
+      enemySpawnTimer -= dt;
+      if (enemySpawnTimer <= 0) {
+        const spawnInterval = Math.max(1.45, 3.6 - currentStage * 0.085);
+        enemySpawnTimer = spawnInterval;
+        const roll = Math.random();
+        const kind =
+          currentStage >= 6 && roll < 0.34
+            ? "knight"
+            : currentStage >= 8 && roll > 0.78
+              ? "bomber"
+              : "raider";
+        spawnSoldier("enemy", kind);
+      }
+
+      playerSpawnTimer -= dt;
+      if (playerSpawnTimer <= 0) {
+        playerSpawnTimer = Math.max(1.5, 3.2 - bombLevel * 0.16);
+        const kind = bombLevel >= 4 && Math.random() < 0.35 ? "heavy_bomber" : "vanguard";
+        spawnSoldier("player", kind);
+      }
+
+      enemyCannonTimer -= dt;
+      if (enemyCannonTimer <= 0) {
+        enemyCannonTimer = Math.max(3.2, 6.2 - currentStage * 0.11);
+        fireEnemyBallisticShot();
+      }
     }
 
     // Update rockets
-    let hudDirty = false;
     for (let i = rockets.length - 1; i >= 0; i--) {
       const r = rockets[i];
+      r.vx += windAccel * 0.5 * dt;
       r.vy += GRAVITY * dt;
       r.x += r.vx * dt;
       r.y += r.vy * dt;
 
-      // Smoke trail
       r.smokeTimer -= dt;
       if (r.smokeTimer <= 0 && particles.length < 700) {
         r.smokeTimer = 0.026;
@@ -1231,17 +1858,32 @@
           vx: (Math.random() - 0.5) * 16,
           vy: -12 - Math.random() * 16,
           r: 3.5 + Math.random() * 4,
-          life: 0.34 + Math.random() * 0.18,
-          maxLife: 0.52,
+          life: 0.32 + Math.random() * 0.18,
+          maxLife: 0.5,
           color: r.owner === "player" ? "#6e6159" : "#4a3f55",
           gravity: -15
         });
       }
 
-      // Center multiplier gates
+      // Check moving iron blocker plate
+      if (
+        blockerPlate &&
+        r.x >= blockerPlate.x &&
+        r.x <= blockerPlate.x + blockerPlate.w &&
+        r.y >= blockerPlate.y &&
+        r.y <= blockerPlate.y + blockerPlate.h
+      ) {
+        spawnDebris(r.x, r.y, "#cbd5e1", 5, 110);
+        playStoneExplosion(false);
+        rockets.splice(i, 1);
+        continue;
+      }
+
+      // Center multiplier gates (2.5s per-gate cooldown between volleys)
       for (const g of gates) {
         if (!r.passedGates.has(g.id)) {
-          if (r.x >= g.x && r.x <= g.x + g.w && r.y >= g.y && r.y <= g.y + g.h) {
+          const canTrigger = g.cooldown <= 0 || g.activeVolleyId === r.volleyId;
+          if (canTrigger && r.x >= g.x && r.x <= g.x + g.w && r.y >= g.y && r.y <= g.y + g.h) {
             r.passedGates.add(g.id);
             spawnGateSwarm(r, g);
           }
@@ -1250,32 +1892,53 @@
 
       let hit = false;
       if (r.owner === "player") {
-        // Check enemy defenders
-        for (let dIdx = defenders.length - 1; dIdx >= 0; dIdx--) {
-          const d = defenders[dIdx];
-          if (Math.abs(r.x - d.x) <= d.w * 0.65 && Math.abs(r.y - d.y) <= d.h * 0.65) {
-            damageTarget(d, r.damage, r.x, r.y, true);
-            if (d.hp <= 0) defenders.splice(dIdx, 1);
+        // Damage enemy soldiers on bridge
+        for (let sIdx = soldiers.length - 1; sIdx >= 0; sIdx--) {
+          const s = soldiers[sIdx];
+          if (s.side === "enemy" && Math.abs(r.x - s.x) <= 12 && Math.abs(r.y - (s.y - 10)) <= 14) {
+            s.hp -= r.damage;
+            s.hitFlash = 0.14;
+            spawnDebris(r.x, r.y, "#ff7b00", 4, 85);
+            if (s.hp <= 0) soldiers.splice(sIdx, 1);
             hit = true;
-            hudDirty = true;
             break;
           }
         }
-        // Check enemy fort blocks
+        // Damage enemy defenders
         if (!hit) {
-          for (let bIdx = enemyBlocks.length - 1; bIdx >= 0; bIdx--) {
-            const b = enemyBlocks[bIdx];
-            if (r.x >= b.x - 3 && r.x <= b.x + b.w + 3 && r.y >= b.y - 3 && r.y <= b.y + b.h + 3) {
-              damageTarget(b, r.damage, r.x, r.y, false);
-              if (b.hp <= 0) enemyBlocks.splice(bIdx, 1);
+          for (let dIdx = defenders.length - 1; dIdx >= 0; dIdx--) {
+            const d = defenders[dIdx];
+            if (Math.abs(r.x - d.x) <= d.w * 0.65 && Math.abs(r.y - d.y) <= d.h * 0.65) {
+              damageTarget(d, r.damage, r.x, r.y, true);
+              if (d.hp <= 0) defenders.splice(dIdx, 1);
               hit = true;
               hudDirty = true;
               break;
             }
           }
         }
+        // Damage enemy fort blocks
+        if (!hit) {
+          for (let bIdx = enemyBlocks.length - 1; bIdx >= 0; bIdx--) {
+            const b = enemyBlocks[bIdx];
+            if (r.x >= b.x - 3 && r.x <= b.x + b.w + 3 && r.y >= b.y - 3 && r.y <= b.y + b.h + 3) {
+              damageTarget(b, r.damage, r.x, r.y, false);
+              if (b.hp <= 0) enemyBlocks.splice(bIdx, 1);
+              if (Math.random() < 0.14) spawnSoldier("player", "vanguard", 136);
+              hit = true;
+              hudDirty = true;
+              break;
+            }
+          }
+        }
+        // Bridge impact spawns occasional vanguard trooper
+        if (!hit && r.y >= DECK_Y && r.x >= 134 && r.x <= 286) {
+          spawnDebris(r.x, DECK_Y, "#7f5539", 4, 80);
+          if (Math.random() < 0.2) spawnSoldier("player", "vanguard", Math.min(250, r.x));
+          hit = true;
+        }
       } else {
-        // Enemy rocket hitting Player's left fort blocks
+        // Enemy rocket hitting Player Fort blocks
         for (let bIdx = playerBlocks.length - 1; bIdx >= 0; bIdx--) {
           const b = playerBlocks[bIdx];
           if (r.x >= b.x - 3 && r.x <= b.x + b.w + 3 && r.y >= b.y - 3 && r.y <= b.y + b.h + 3) {
@@ -1288,19 +1951,46 @@
         }
       }
 
-      if (hit || r.x > W + 30 || r.x < -30 || r.y > 670 || r.y < -150) {
+      if (hit || r.x > W + 30 || r.x < -30 || r.y > 670 || r.y < -160) {
         if (!hit && r.y >= 660) {
-          spawnDebris(r.x, 660, "#c77dff", 4, 80);
+          spawnDebris(r.x, 660, theme.river[0], 4, 80);
         }
         rockets.splice(i, 1);
       }
     }
 
-    // Structural collapse for both forts
+    // Mid-air rocket clash interception (Player vs Enemy rockets)
+    for (let i = rockets.length - 1; i >= 0; i--) {
+      const a = rockets[i];
+      if (!a || a.owner !== "player") continue;
+      for (let j = rockets.length - 1; j >= 0; j--) {
+        if (i === j) continue;
+        const b = rockets[j];
+        if (!b || b.owner !== "enemy") continue;
+        if (Math.hypot(a.x - b.x, a.y - b.y) < 11) {
+          const mx = (a.x + b.x) * 0.5;
+          const my = (a.y + b.y) * 0.5;
+          spawnDebris(mx, my, "#fde047", 6, 120);
+          spawnDebris(mx, my, "#fb7185", 4, 95);
+          playStoneExplosion(false);
+          if (i > j) {
+            rockets.splice(i, 1);
+            rockets.splice(j, 1);
+            i--;
+          } else {
+            rockets.splice(j, 1);
+            rockets.splice(i, 1);
+          }
+          break;
+        }
+      }
+    }
+
+    if (updateSoldiers(dt)) hudDirty = true;
+
     applyGravityToBlocks(enemyBlocks);
     applyGravityToBlocks(playerBlocks);
 
-    // Defenders gravity
     for (const d of defenders) {
       if (d.hitFlash > 0) d.hitFlash = Math.max(0, d.hitFlash - dt);
       let supportY = DECK_Y;
@@ -1315,7 +2005,6 @@
       }
     }
 
-    // Particles & floating texts
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       if (p.gravity) p.vy += p.gravity * dt;
@@ -1334,21 +2023,11 @@
 
     if (hudDirty) updateHUD();
 
-    // Win / Loss / Turn transitions
-    if (state === "player_firing" || state === "enemy_firing" || state === "aiming") {
+    if (state === "ready" || state === "battle") {
       if (enemyBlocks.length === 0 && defenders.length === 0) {
         showVictoryModal();
-        return;
-      }
-      if (playerBlocks.length === 0) {
+      } else if (playerBlocks.length === 0) {
         showDefeatModal();
-        return;
-      }
-      if (state === "player_firing" && rockets.length === 0) {
-        startEnemyTurn();
-      } else if (state === "enemy_firing" && rockets.length === 0) {
-        state = "aiming";
-        updateHUD();
       }
     }
   }
@@ -1372,25 +2051,54 @@
   }
 
   function drawBackground() {
-    // Twilight sky gradient
+    const theme = getStageTheme(currentStage);
+
+    // Dynamic Sky Gradient
     const skyGrad = ctx.createLinearGradient(0, 0, 0, H);
-    skyGrad.addColorStop(0, "#eb9ac9");
-    skyGrad.addColorStop(0.28, "#a65eb9");
-    skyGrad.addColorStop(0.62, "#461868");
-    skyGrad.addColorStop(1, "#1f0836");
+    skyGrad.addColorStop(0, theme.sky[0]);
+    skyGrad.addColorStop(0.28, theme.sky[1]);
+    skyGrad.addColorStop(0.62, theme.sky[2]);
+    skyGrad.addColorStop(1, theme.sky[3]);
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, W, H);
 
-    for (const s of stars) {
-      const alpha = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(elapsed * 2.2 + s.phase));
-      ctx.fillStyle = `rgba(255, 240, 255, ${alpha.toFixed(2)})`;
+    // Solar Eclipse Corona in Stages 21-25
+    if (theme.weather === "eclipse") {
+      ctx.save();
+      ctx.shadowColor = "#fbbf24";
+      ctx.shadowBlur = 35;
+      ctx.fillStyle = "#090412";
+      ctx.strokeStyle = "#fde68a";
+      ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.arc(W * 0.5, 130, 34, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Weather particles (Stars / Embers / Snow)
+    for (const a of ambientParticles) {
+      if (theme.weather === "embers") {
+        ctx.fillStyle = "rgba(255, 160, 40, 0.75)";
+      } else if (theme.weather === "snow") {
+        ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+      } else {
+        const alpha = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(elapsed * 2.2 + a.phase));
+        ctx.fillStyle = `rgba(255, 240, 255, ${alpha.toFixed(2)})`;
+      }
+      ctx.beginPath();
+      ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Distant purple mountain silhouettes
-    ctx.fillStyle = "#532278";
+    if (lightningFlash > 0) {
+      ctx.fillStyle = `rgba(224, 242, 254, ${lightningFlash * 0.45})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    // Distant Mountains
+    ctx.fillStyle = theme.mountain;
     ctx.beginPath();
     ctx.moveTo(0, 420);
     ctx.lineTo(55, 320);
@@ -1404,15 +2112,15 @@
     ctx.closePath();
     ctx.fill();
 
-    // Glowing violet canyon energy/water base
-    const waterGrad = ctx.createLinearGradient(0, 650, 0, H);
-    waterGrad.addColorStop(0, "#b967ff");
-    waterGrad.addColorStop(0.35, "#7b2cbf");
-    waterGrad.addColorStop(1, "#240046");
-    ctx.fillStyle = waterGrad;
+    // Glowing River / Lava / Ice Canyon Floor
+    const riverGrad = ctx.createLinearGradient(0, 650, 0, H);
+    riverGrad.addColorStop(0, theme.river[0]);
+    riverGrad.addColorStop(0.35, theme.river[1]);
+    riverGrad.addColorStop(1, theme.river[2]);
+    ctx.fillStyle = riverGrad;
     ctx.fillRect(0, 656, W, H - 656);
 
-    ctx.strokeStyle = "rgba(235, 185, 255, 0.55)";
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
     ctx.lineWidth = 2;
     ctx.beginPath();
     for (let x = 0; x <= W; x += 10) {
@@ -1422,8 +2130,8 @@
     }
     ctx.stroke();
 
-    // Left Steep Dark-Purple Mountain & Fort Deck
-    ctx.fillStyle = "#160728";
+    // Left Mountain & Fort Deck
+    ctx.fillStyle = theme.cliff;
     ctx.beginPath();
     ctx.moveTo(0, 248);
     ctx.lineTo(34, 286);
@@ -1435,21 +2143,20 @@
     ctx.closePath();
     ctx.fill();
 
-    // Left fort deck surface
-    ctx.fillStyle = "#2b124c";
+    ctx.fillStyle = theme.deck;
     ctx.fillRect(8, DECK_Y, 126, 16);
-    ctx.strokeStyle = "#6c35a6";
+    ctx.strokeStyle = theme.deckRim;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.moveTo(8, DECK_Y);
     ctx.lineTo(134, DECK_Y);
     ctx.stroke();
 
-    drawPineTree(18, 260, 40, "#0d031a");
-    drawPineTree(36, 286, 32, "#0d031a");
+    drawPineTree(18, 260, 40, "#090412");
+    drawPineTree(36, 286, 32, "#090412");
 
-    // Right Steep Dark-Purple Mountain & Fort Deck
-    ctx.fillStyle = "#160728";
+    // Right Mountain & Fort Deck
+    ctx.fillStyle = theme.cliff;
     ctx.beginPath();
     ctx.moveTo(W, 248);
     ctx.lineTo(386, 286);
@@ -1461,60 +2168,106 @@
     ctx.closePath();
     ctx.fill();
 
-    // Right fort deck surface
-    ctx.fillStyle = "#2b124c";
+    ctx.fillStyle = theme.deck;
     ctx.fillRect(286, DECK_Y, 126, 16);
-    ctx.strokeStyle = "#6c35a6";
+    ctx.strokeStyle = theme.deckRim;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.moveTo(286, DECK_Y);
     ctx.lineTo(412, DECK_Y);
     ctx.stroke();
 
-    drawPineTree(402, 260, 40, "#0d031a");
-    drawPineTree(384, 286, 32, "#0d031a");
+    drawPineTree(402, 260, 40, "#090412");
+    drawPineTree(384, 286, 32, "#090412");
+
+    // Stone-and-Timber Battle Bridge spanning between Left & Right Cliffs
+    ctx.fillStyle = theme.bridgeStone;
+    ctx.fillRect(132, DECK_Y + 6, 156, 14);
+    ctx.fillStyle = theme.bridgeWood;
+    ctx.fillRect(132, DECK_Y, 156, 8);
+    // Bridge arch supports
+    ctx.strokeStyle = theme.bridgeStone;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(140, DECK_Y + 18);
+    ctx.quadraticCurveTo(210, DECK_Y + 48, 280, DECK_Y + 18);
+    ctx.stroke();
+    // Timber plank dividers
+    ctx.fillStyle = "rgba(0,0,0,0.35)";
+    for (let bx = 142; bx < 282; bx += 14) {
+      ctx.fillRect(bx, DECK_Y, 2, 8);
+    }
   }
 
   function drawGates() {
     for (const g of gates) {
       ctx.save();
+      const cooling = g.cooldown > 0;
       const pulse = 1 + g.flash * 0.12;
       const cx = g.x + g.w * 0.5;
       const cy = g.y + g.h * 0.5;
       ctx.translate(cx, cy);
       ctx.scale(pulse, pulse);
 
-      ctx.shadowColor = g.glow;
-      ctx.shadowBlur = 16 + g.flash * 14;
+      if (cooling) {
+        ctx.globalAlpha = 0.36;
+        ctx.shadowBlur = 0;
+      } else {
+        ctx.shadowColor = g.glow;
+        ctx.shadowBlur = 15 + g.flash * 14;
+      }
 
       ctx.fillStyle = g.color + "38";
       ctx.strokeStyle = g.color;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 2.8;
       ctx.beginPath();
-      ctx.roundRect(-g.w * 0.5, -g.h * 0.5, g.w, g.h, 10);
+      ctx.roundRect(-g.w * 0.5, -g.h * 0.5, g.w, g.h, 9);
       ctx.fill();
       ctx.stroke();
 
       ctx.shadowBlur = 0;
-      ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
-      ctx.fillRect(-g.w * 0.36, -g.h * 0.38, g.w * 0.72, 5);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
+      ctx.fillRect(-g.w * 0.36, -g.h * 0.38, g.w * 0.72, 4);
 
-      ctx.font = "900 22px system-ui, -apple-system, sans-serif";
+      ctx.font = "900 19px system-ui, -apple-system, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.lineWidth = 4.5;
+      ctx.lineWidth = 4;
       ctx.strokeStyle = "#ffffff";
       ctx.strokeText(`x${g.mult}`, 0, 2);
       ctx.fillStyle = g.glow;
       ctx.fillText(`x${g.mult}`, 0, 2);
 
+      // Recharge progress bar when cooling down
+      if (cooling) {
+        ctx.globalAlpha = 0.92;
+        const pct = Math.max(0, 1 - g.cooldown / g.cooldownMax);
+        const barW = g.w * 0.74;
+        ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+        ctx.fillRect(-barW * 0.5, g.h * 0.5 - 8, barW, 4);
+        ctx.fillStyle = g.color;
+        ctx.fillRect(-barW * 0.5, g.h * 0.5 - 8, barW * pct, 4);
+      }
+
+      ctx.restore();
+    }
+
+    // Moving iron blocker plate guarding x40
+    if (blockerPlate) {
+      ctx.save();
+      ctx.fillStyle = "#64748b";
+      ctx.strokeStyle = "#e2e8f0";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(blockerPlate.x, blockerPlate.y, blockerPlate.w, blockerPlate.h, 4);
+      ctx.fill();
+      ctx.stroke();
       ctx.restore();
     }
   }
 
   function drawTank(x, y, angle, recoil, isEnemy) {
     ctx.save();
-    // Tank treads
     ctx.fillStyle = "#1f1d2b";
     ctx.strokeStyle = isEnemy ? "#ef4444" : "#38bdf8";
     ctx.lineWidth = 2;
@@ -1523,13 +2276,11 @@
     ctx.fill();
     ctx.stroke();
 
-    // Turret dome
     ctx.fillStyle = isEnemy ? "#7f1d1d" : "#334155";
     ctx.beginPath();
     ctx.arc(x, y + 2, 11, Math.PI, 0);
     ctx.fill();
 
-    // Barrel
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(angle);
@@ -1543,7 +2294,6 @@
     ctx.fillRect(rx + 21, -7, 6, 14);
     ctx.restore();
 
-    // Rollers
     ctx.fillStyle = "#ffd166";
     for (let i = -1; i <= 1; i++) {
       ctx.beginPath();
@@ -1554,23 +2304,23 @@
   }
 
   function drawTrajectoryArc() {
-    if (state !== "aiming") return;
+    if (state !== "ready" && state !== "battle") return;
     const muzzleX = tankX + Math.cos(aimAngle) * 30;
     const muzzleY = TANK_Y + Math.sin(aimAngle) * 30;
     const vx = Math.cos(aimAngle) * LAUNCH_SPEED;
     const vy = Math.sin(aimAngle) * LAUNCH_SPEED;
 
     const steps = getAimArcSteps();
-    const dtStep = 0.042;
+    const dtStep = 0.048;
     for (let i = 1; i <= steps; i++) {
       const t = i * dtStep;
-      const px = muzzleX + vx * t;
+      const px = muzzleX + vx * t + 0.5 * windAccel * 0.5 * t * t;
       const py = muzzleY + vy * t + 0.5 * GRAVITY * t * t;
       if (px > W || py > 660) break;
-      const alpha = Math.max(0.15, 1 - i / (steps + 2));
+      const alpha = Math.max(0.18, 1 - i / (steps + 3));
       ctx.fillStyle = `rgba(255, 240, 170, ${alpha.toFixed(2)})`;
       ctx.beginPath();
-      ctx.arc(px, py, Math.max(1.6, 3.2 - i * 0.06), 0, Math.PI * 2);
+      ctx.arc(px, py, Math.max(1.5, 3.1 - i * 0.04), 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -1622,6 +2372,77 @@
           ctx.stroke();
         }
       }
+      ctx.restore();
+    }
+  }
+
+  function drawSoldiers() {
+    for (const s of soldiers) {
+      ctx.save();
+      ctx.translate(s.x, s.y);
+
+      // Parachute canopy if dropping from x40
+      if (s.parachute) {
+        ctx.fillStyle = "#4ade80";
+        ctx.beginPath();
+        ctx.arc(0, -24, 11, Math.PI, 0);
+        ctx.fill();
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(-10, -24);
+        ctx.lineTo(0, -10);
+        ctx.moveTo(10, -24);
+        ctx.lineTo(0, -10);
+        ctx.stroke();
+      }
+
+      const isPlayer = s.side === "player";
+      const flash = s.hitFlash > 0;
+      const bodyCol = flash
+        ? "#ffffff"
+        : isPlayer
+          ? "#0284c7"
+          : s.kind === "knight"
+            ? "#991b1b"
+            : s.kind === "bomber"
+              ? "#ea580c"
+              : "#dc2626";
+      const trimCol = isPlayer ? "#7dd3fc" : "#fde047";
+
+      // Body
+      ctx.fillStyle = bodyCol;
+      ctx.beginPath();
+      ctx.roundRect(-5, -13, 10, 12, 3);
+      ctx.fill();
+
+      // Helmet
+      ctx.beginPath();
+      ctx.arc(0, -16, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Weapon / Bomb
+      ctx.fillStyle = trimCol;
+      const dir = isPlayer ? 1 : -1;
+      ctx.fillRect(dir * 4, -12, dir * 6, 2.5);
+
+      if (isPlayer && s.hasSiegeBomb) {
+        ctx.fillStyle = s.kind === "heavy_bomber" ? "#f97316" : "#1e293b";
+        ctx.beginPath();
+        ctx.arc(-4, -10, s.kind === "heavy_bomber" ? 4.2 : 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#fde047";
+        ctx.fillRect(-5, -14.5, 2, 2);
+      }
+
+      // Mini HP bar above soldier
+      if (s.hp < s.maxHp) {
+        ctx.fillStyle = "rgba(0,0,0,0.65)";
+        ctx.fillRect(-7, -25, 14, 3);
+        ctx.fillStyle = isPlayer ? "#38bdf8" : "#f87171";
+        ctx.fillRect(-7, -25, Math.max(1, 14 * (s.hp / s.maxHp)), 3);
+      }
+
       ctx.restore();
     }
   }
@@ -1740,6 +2561,16 @@
     drawBlockList(playerBlocks);
     drawBlockList(enemyBlocks);
     drawDefenders();
+    drawSoldiers();
+    for (const gr of grenades) {
+      ctx.fillStyle = "#1e293b";
+      ctx.strokeStyle = "#fb923c";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(gr.x, gr.y, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
     drawTank(tankX, TANK_Y, aimAngle, playerRecoil, false);
     drawTank(ENEMY_CANNON_X, ENEMY_CANNON_Y, enemyAimAngle, enemyRecoil, true);
     drawRockets();

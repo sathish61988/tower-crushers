@@ -68,7 +68,7 @@
     .hud-btn {
       pointer-events: auto;
       border: 1.5px solid rgba(255, 255, 255, 0.28);
-      background: rgba(24, 10, 48, 0.76);
+      background: rgba(24, 10, 48, 0.78);
       color: #ffffff;
       font-size: 12px;
       font-weight: 700;
@@ -86,16 +86,45 @@
       transform: scale(0.95);
     }
 
+    #shop-btn {
+      position: relative;
+    }
+
+    #shop-btn.has-upgrade {
+      border-color: #ffd166;
+      box-shadow: 0 0 0 0 rgba(255, 209, 102, 0.7);
+      animation: shopPulse 1.8s infinite;
+    }
+
+    #shop-btn.has-upgrade::after {
+      content: "";
+      position: absolute;
+      top: -2px;
+      right: -2px;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #ffd166;
+      border: 1.5px solid #180a30;
+    }
+
+    @keyframes shopPulse {
+      0% { box-shadow: 0 0 0 0 rgba(255, 209, 102, 0.65); }
+      70% { box-shadow: 0 0 0 7px rgba(255, 209, 102, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(255, 209, 102, 0); }
+    }
+
     .stage-pill {
-      background: rgba(24, 10, 48, 0.8);
+      background: rgba(24, 10, 48, 0.82);
       border: 1.5px solid rgba(255, 214, 102, 0.45);
       color: #ffd666;
       font-size: 11px;
       font-weight: 800;
-      letter-spacing: 0.5px;
+      letter-spacing: 0.4px;
       padding: 5px 10px;
       border-radius: 999px;
       text-transform: uppercase;
+      white-space: nowrap;
     }
 
     .hud-right {
@@ -105,7 +134,7 @@
     }
 
     .coin-pill {
-      background: rgba(24, 10, 48, 0.8);
+      background: rgba(24, 10, 48, 0.82);
       border: 1.5px solid rgba(255, 200, 60, 0.5);
       color: #ffd166;
       font-size: 12px;
@@ -158,7 +187,7 @@
       height: 100%;
       width: 100%;
       border-radius: 999px;
-      transition: width 0.2s ease;
+      transition: width 0.18s ease;
     }
 
     .fort-stat.left .hp-fill {
@@ -169,27 +198,46 @@
       background: linear-gradient(90deg, #ef4444, #f97316);
     }
 
+    .center-badges {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+    }
+
     .turn-pill {
       background: rgba(24, 10, 48, 0.85);
-      border: 1px solid rgba(255, 255, 255, 0.24);
-      color: #ffffff;
+      border: 1px solid rgba(74, 222, 128, 0.65);
+      color: #86efac;
       font-size: 10px;
       font-weight: 800;
-      padding: 4px 8px;
+      padding: 3px 8px;
       border-radius: 999px;
       text-transform: uppercase;
       letter-spacing: 0.4px;
       white-space: nowrap;
     }
 
-    .turn-pill.enemy {
-      border-color: rgba(248, 113, 113, 0.7);
-      color: #fca5a5;
+    .turn-pill.reloading {
+      border-color: rgba(251, 191, 36, 0.65);
+      color: #fde68a;
     }
 
-    .turn-pill.player {
-      border-color: rgba(74, 222, 128, 0.7);
-      color: #86efac;
+    .wind-pill {
+      display: none;
+      background: rgba(14, 116, 144, 0.78);
+      border: 1px solid rgba(103, 232, 249, 0.6);
+      color: #cffafe;
+      font-size: 9px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+      letter-spacing: 0.4px;
+      white-space: nowrap;
+    }
+
+    .wind-pill.visible {
+      display: inline-block;
     }
 
     /* Bottom Controls: Tank Movement + Hint */
@@ -235,7 +283,7 @@
     }
 
     #aim-hint {
-      background: rgba(20, 8, 42, 0.76);
+      background: rgba(20, 8, 42, 0.78);
       border: 1px solid rgba(255, 255, 255, 0.22);
       color: #f3e5ff;
       font-size: 11px;
@@ -449,7 +497,7 @@
     <div id="hud">
       <div class="hud-top-row">
         <button id="lobby-btn" class="hud-btn" type="button" aria-label="Back to Lobby">← Lobby</button>
-        <div id="stage-label" class="stage-pill">Stage 1 / 25</div>
+        <div id="stage-label" class="stage-pill">Stage 1 • Twilight</div>
         <div class="hud-right">
           <div id="coin-label" class="coin-pill">🪙 <span id="coin-value">0</span></div>
           <button id="shop-btn" class="hud-btn" type="button" aria-label="Upgrades">🛠️</button>
@@ -466,7 +514,10 @@
           <div class="hp-track"><div id="player-hp-fill" class="hp-fill"></div></div>
         </div>
 
-        <div id="turn-pill" class="turn-pill player">YOUR TURN</div>
+        <div class="center-badges">
+          <div id="turn-pill" class="turn-pill">READY</div>
+          <div id="wind-pill" class="wind-pill">WIND: ◄</div>
+        </div>
 
         <div class="fort-stat right">
           <div class="fort-stat-head">
@@ -483,7 +534,7 @@
         <button id="move-left-btn" class="move-btn" type="button" aria-label="Move Tank Left">◀</button>
         <button id="move-right-btn" class="move-btn" type="button" aria-label="Move Tank Right">▶</button>
       </div>
-      <div id="aim-hint">Move tank &amp; drag to aim!</div>
+      <div id="aim-hint">Fire to start battle! Drag to aim!</div>
     </div>
 
     <!-- Post-Level Victory / Defeat Modal -->
@@ -491,12 +542,12 @@
       <div class="modal-card">
         <div id="modal-badge" class="modal-badge">Victory</div>
         <h2 id="modal-title" class="modal-title">Enemy Fort Crushed!</h2>
-        <p id="modal-sub" class="modal-sub">Your artillery barrage overwhelmed the enemy fort.</p>
+        <p id="modal-sub" class="modal-sub">Your army and artillery crushed the enemy fort.</p>
         <div id="modal-reward" class="modal-reward">🪙 +65 Coins</div>
         <div class="modal-actions">
           <button id="modal-ad-btn" class="btn-ad" type="button">📺 2x Coins (Watch Ad)</button>
-          <button id="modal-boost-ad-btn" class="btn-ad" type="button">📺 Free Upgrade Boost (Ad)</button>
-          <button id="modal-upgrade-btn" class="btn-secondary" type="button">🛠️ Fort &amp; Tank Upgrades</button>
+          <button id="modal-repair-ad-btn" class="btn-ad" type="button">📺 Repair Fort &amp; Continue (Watch Ad)</button>
+          <button id="modal-upgrade-btn" class="btn-secondary" type="button">🛠️ Fort, Tank &amp; Bomb Upgrades</button>
           <button id="modal-next-btn" class="btn-primary" type="button">Next Stage →</button>
           <button id="modal-retry-btn" class="btn-secondary" type="button">Retry Stage</button>
         </div>
@@ -507,28 +558,38 @@
     <div id="upgrade-modal" class="modal-backdrop" role="dialog" aria-modal="true">
       <div class="modal-card">
         <div class="modal-badge">Armory</div>
-        <h2 class="modal-title">Fort &amp; Tank Upgrades</h2>
+        <h2 class="modal-title">Armory &amp; Upgrades</h2>
         <p class="modal-sub">Coins: <strong id="shop-coins-label">0</strong> 🪙</p>
 
         <div class="upgrade-list">
           <div class="upgrade-row">
             <div class="upgrade-info">
               <h4 id="fort-upg-title">Fort Upgrade (Lv 1/10)</h4>
-              <p id="fort-upg-desc">Adds defensive blocks &amp; +25% fort HP</p>
+              <p id="fort-upg-desc">Adds fort blocks (up to 16) &amp; +25% HP</p>
             </div>
-            <button id="fort-upg-btn" class="upgrade-buy-btn" type="button">🪙 60</button>
+            <button id="fort-upg-btn" class="upgrade-buy-btn" type="button">🪙 45</button>
           </div>
 
           <div class="upgrade-row">
             <div class="upgrade-info">
               <h4 id="tank-upg-title">Tank Upgrade (Lv 1/10)</h4>
-              <p id="tank-upg-desc">+Damage, +1 volley rocket, longer aim arc</p>
+              <p id="tank-upg-desc">+Rocket Power, +1 volley rocket, longer aim arc</p>
             </div>
-            <button id="tank-upg-btn" class="upgrade-buy-btn" type="button">🪙 60</button>
+            <button id="tank-upg-btn" class="upgrade-buy-btn" type="button">🪙 45</button>
+          </div>
+
+          <div class="upgrade-row">
+            <div class="upgrade-info">
+              <h4 id="bomb-upg-title">Bomb Squad (Lv 1/10)</h4>
+              <p id="bomb-upg-desc">Faster soldiers, grenade &amp; siege bomb splash</p>
+            </div>
+            <button id="bomb-upg-btn" class="upgrade-buy-btn" type="button">🪙 45</button>
           </div>
         </div>
 
         <div class="modal-actions">
+          <button id="shop-free-upg-ad-btn" class="btn-ad" type="button">📺 Free +1 Upgrade (Watch Ad)</button>
+          <button id="shop-squad-ad-btn" class="btn-ad" type="button">📺 Deploy Elite Bomb Squad (Watch Ad)</button>
           <button id="close-upgrade-btn" class="btn-primary" type="button">Back to Battle</button>
         </div>
       </div>
