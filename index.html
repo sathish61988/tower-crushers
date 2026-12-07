@@ -620,10 +620,25 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: 64px 18px 28px;
-      background: radial-gradient(circle at 50% 42%, rgba(22, 8, 46, 0.25) 0%, rgba(12, 4, 26, 0.68) 100%);
+      padding: 64px 14px 24px;
+      background: transparent;
       z-index: 8;
       text-align: center;
+    }
+
+    .home-panel {
+      width: 90%;
+      max-width: 360px;
+      padding: 22px 16px;
+      background: rgba(0, 0, 0, 0.30);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      border: 1.5px solid rgba(255, 210, 100, 0.38);
+      border-radius: 22px;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
     }
 
     #game-shell.is-home #home-screen {
@@ -713,7 +728,7 @@
 
     .home-action-card {
       position: relative;
-      border: 1.5px solid rgba(255, 255, 255, 0.28);
+      border: 1px solid rgba(255, 255, 255, 0.34);
       border-radius: 14px;
       padding: 12px 6px;
       background: linear-gradient(180deg, rgba(76, 29, 149, 0.88) 0%, rgba(30, 11, 56, 0.94) 100%);
@@ -732,7 +747,7 @@
     }
 
     .home-action-card.ad-card {
-      border-color: rgba(255, 209, 102, 0.65);
+      border: 1px solid rgba(255, 210, 100, 0.72);
       background: linear-gradient(180deg, rgba(180, 83, 9, 0.92) 0%, rgba(120, 53, 15, 0.96) 100%);
     }
 
@@ -746,7 +761,7 @@
       font-weight: 800;
       letter-spacing: 0.4px;
       text-transform: uppercase;
-      color: #f3e8ff;
+      color: #ffffff;
     }
 
     .home-action-card.ad-card .home-card-label {
@@ -851,48 +866,50 @@
 
     <!-- 3D CG Home Screen Overlay -->
     <div id="home-screen">
-      <div class="home-emblem">
-        <svg class="home-crest" viewBox="0 0 80 80" aria-hidden="true">
-          <defs>
-            <linearGradient id="crestShield" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stop-color="#fde68a" />
-              <stop offset="50%" stop-color="#f59e0b" />
-              <stop offset="100%" stop-color="#991b1b" />
-            </linearGradient>
-            <linearGradient id="crestSteel" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#f1f5f9" />
-              <stop offset="100%" stop-color="#475569" />
-            </linearGradient>
-          </defs>
-          <path d="M40 6 L68 18 V40 C68 57 55 69 40 74 C25 69 12 57 12 40 V18 Z" fill="url(#crestShield)" stroke="#fff7cc" stroke-width="2.5" />
-          <path d="M40 12 L61 21 V39 C61 52 51 62 40 66 C29 62 19 52 19 39 V21 Z" fill="#1e0b36" opacity="0.88" />
-          <g transform="translate(40,42) rotate(-28)">
-            <rect x="-18" y="-6" width="32" height="12" rx="4" fill="url(#crestSteel)" />
-            <rect x="10" y="-7" width="6" height="14" rx="2" fill="#ffd166" />
-          </g>
-          <circle cx="34" cy="48" r="6" fill="#ffd166" stroke="#1e0b36" stroke-width="2" />
-        </svg>
-        <h1 class="home-logo-3d">TOWER<br/>CRUSHERS</h1>
-      </div>
+      <div class="home-panel">
+        <div class="home-emblem">
+          <svg class="home-crest" viewBox="0 0 80 80" aria-hidden="true">
+            <defs>
+              <linearGradient id="crestShield" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#fde68a" />
+                <stop offset="50%" stop-color="#f59e0b" />
+                <stop offset="100%" stop-color="#991b1b" />
+              </linearGradient>
+              <linearGradient id="crestSteel" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#f1f5f9" />
+                <stop offset="100%" stop-color="#475569" />
+              </linearGradient>
+            </defs>
+            <path d="M40 6 L68 18 V40 C68 57 55 69 40 74 C25 69 12 57 12 40 V18 Z" fill="url(#crestShield)" stroke="#fff7cc" stroke-width="2.5" />
+            <path d="M40 12 L61 21 V39 C61 52 51 62 40 66 C29 62 19 52 19 39 V21 Z" fill="#1e0b36" opacity="0.88" />
+            <g transform="translate(40,42) rotate(-28)">
+              <rect x="-18" y="-6" width="32" height="12" rx="4" fill="url(#crestSteel)" />
+              <rect x="10" y="-7" width="6" height="14" rx="2" fill="#ffd166" />
+            </g>
+            <circle cx="34" cy="48" r="6" fill="#ffd166" stroke="#1e0b36" stroke-width="2" />
+          </svg>
+          <h1 class="home-logo-3d">TOWER<br/>CRUSHERS</h1>
+        </div>
 
-      <div id="home-progress-pill" class="home-progress-pill">STAGE 1 • TWILIGHT CANYON</div>
+        <div id="home-progress-pill" class="home-progress-pill">STAGE 1 • TWILIGHT CANYON</div>
 
-      <button id="home-play-btn" class="home-play-btn" type="button">⚔️ PLAY BATTLE</button>
+        <button id="home-play-btn" class="home-play-btn" type="button">⚔️ PLAY BATTLE</button>
 
-      <div class="home-cards-grid">
-        <button id="home-upgrades-btn" class="home-action-card" type="button">
-          <span id="home-upg-dot" class="home-upg-dot"></span>
-          <span class="home-card-icon">🔧</span>
-          <span class="home-card-label">Upgrades</span>
-        </button>
-        <button id="home-stages-btn" class="home-action-card" type="button">
-          <span class="home-card-icon">🗺️</span>
-          <span class="home-card-label">Stages</span>
-        </button>
-        <button id="home-coins-ad-btn" class="home-action-card ad-card" type="button">
-          <span class="home-card-icon">📺</span>
-          <span class="home-card-label">+150 Coins</span>
-        </button>
+        <div class="home-cards-grid">
+          <button id="home-upgrades-btn" class="home-action-card" type="button">
+            <span id="home-upg-dot" class="home-upg-dot"></span>
+            <span class="home-card-icon">🔧</span>
+            <span class="home-card-label">Upgrades</span>
+          </button>
+          <button id="home-stages-btn" class="home-action-card" type="button">
+            <span class="home-card-icon">🗺️</span>
+            <span class="home-card-label">Stages</span>
+          </button>
+          <button id="home-coins-ad-btn" class="home-action-card ad-card" type="button">
+            <span class="home-card-icon">📺</span>
+            <span class="home-card-label">+150 Coins</span>
+          </button>
+        </div>
       </div>
     </div>
 
