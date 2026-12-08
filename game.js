@@ -119,6 +119,7 @@
   const sessionId = `tc_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const presenceUrl = `${FIREBASE_DB_URL}/online/${encodeURIComponent(sessionId)}.json`;
   const coinsUrl = `${FIREBASE_DB_URL}/users/${encodeURIComponent(uid)}/coins.json`;
+  const lastCoinSourceUrl = `${FIREBASE_DB_URL}/users/${encodeURIComponent(uid)}/lastCoinSource.json`;
 
   function updatePresence() {
     fetch(presenceUrl, {
@@ -182,19 +183,37 @@
     if (homeDot) homeDot.classList.toggle("visible", canAfford);
   }
 
+  let isFirebaseCoinsLoaded = false;
+  let serverCoins = 0;
+
+  function writeLastCoinSource(delta, before, after) {
+    try {
+      fetch(lastCoinSourceUrl, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ repo: "tower-crushers", delta, before, after, ts: Date.now() }),
+        keepalive: true
+      }).catch(() => {});
+    } catch (_) {}
+  }
+
   function saveCoins(newAmount) {
+    if (!isFirebaseCoinsLoaded) return;
     const delta = Math.floor(newAmount) - totalCoins;
+    if (!Number.isFinite(delta) || delta === 0 || delta > 600) return;
     totalCoins = Math.max(0, Math.floor(newAmount));
     localStorage.setItem("tapzone_coins", String(totalCoins));
     renderCoins();
     fetch(coinsUrl, { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((remoteCoins) => {
-        const base = typeof remoteCoins === "number" ? Math.max(0, Math.floor(remoteCoins)) : Math.max(0, totalCoins - delta);
+        const base = typeof remoteCoins === "number" ? Math.max(0, Math.floor(remoteCoins)) : serverCoins;
         const next = Math.max(0, base + delta);
+        serverCoins = next;
         totalCoins = next;
         localStorage.setItem("tapzone_coins", String(totalCoins));
         renderCoins();
+        writeLastCoinSource(delta, base, next);
         return fetch(coinsUrl, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
@@ -207,11 +226,11 @@
   fetch(coinsUrl, { cache: "no-store" })
     .then((r) => (r.ok ? r.json() : null))
     .then((remoteCoins) => {
-      if (typeof remoteCoins === "number") {
-        totalCoins = Math.max(0, Math.floor(remoteCoins));
-        localStorage.setItem("tapzone_coins", String(totalCoins));
-        renderCoins();
-      }
+      serverCoins = typeof remoteCoins === "number" ? Math.max(0, Math.floor(remoteCoins)) : 0;
+      totalCoins = serverCoins;
+      isFirebaseCoinsLoaded = true;
+      localStorage.setItem("tapzone_coins", String(totalCoins));
+      renderCoins();
     })
     .catch(() => {});
 
